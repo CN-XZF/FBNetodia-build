@@ -1,0 +1,86 @@
+name: FBNetodia Windows x64
+"on":
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 120
+    env:
+      CARGO_BUILD_JOBS: '3'
+      CARGO_TERM_COLOR: always
+      RUST_BACKTRACE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify and extract source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = 'FBNetodia-source.zip'
+          $out = [IO.File]::Create((Join-Path (Get-Location) $zip))
+          try {
+            foreach ($part in 'source-part-00.bin','source-part-01.bin','source-part-02.bin') {
+              $inputStream = [IO.File]::OpenRead((Join-Path (Get-Location) $part))
+              try { $inputStream.CopyTo($out) } finally { $inputStream.Dispose() }
+            }
+          } finally { $out.Dispose() }
+          $expected = '1D51E273E969A982DE64B165C619D1CEC7E572A28C99FA27AF16BD8C21A7E128'
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) {
+            throw 'Wrong source ZIP. Use the original FBNetodia-source.zip from the build kit.'
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath 'src-build'
+          if (!(Test-Path 'src-build/FBNetodia/Cargo.lock')) { throw 'Missing Cargo.lock' }
+
+      - name: Install the toolchain pinned in rust-toolchain.toml
+        working-directory: src-build/FBNetodia
+        shell: pwsh
+        run: |
+          rustup toolchain install --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          rustc -Vv
+          cargo -V
+
+      - name: Compile FBNetodia
+        working-directory: src-build/FBNetodia
+        shell: pwsh
+        run: cargo build --release -p netodia --target x86_64-pc-windows-msvc --locked
+
+      - name: Validate x64 executable and collect portable files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = 'src-build/FBNetodia'
+          $exe = (Get-Item -LiteralPath "$root/target/x86_64-pc-windows-msvc/release/FBNetodia.exe").FullName
+          $reader = [System.IO.BinaryReader]::new([System.IO.File]::OpenRead($exe))
+          try {
+            if ($reader.ReadUInt16() -ne 0x5A4D) { throw 'Missing MZ header' }
+            $reader.BaseStream.Position = 60
+            $offset = $reader.ReadInt32()
+            $reader.BaseStream.Position = $offset
+            if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne 0x8664) {
+              throw 'Expected a Windows x64 executable'
+            }
+          } finally { $reader.Dispose() }
+          New-Item -ItemType Directory -Path portable | Out-Null
+          Copy-Item -LiteralPath $exe, "$root/LICENSE" -Destination portable
+          Copy-Item -LiteralPath "$root/licenses" -Destination portable -Recurse
+          '解压整个压缩包，然后打开 FBNetodia.exe。请仅在本机登录网易云音乐。' | Set-Content portable/使用说明.txt -Encoding utf8
+          $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+          "$hash  FBNetodia.exe" | Set-Content portable/SHA256.txt -Encoding ascii
+          "FBNetodia.exe (Windows x64) SHA256: $hash" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload portable ZIP
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: FBNetodia-Windows-x64
+          path: portable/
+          if-no-files-found: error
+          retention-days: 7
+
+
