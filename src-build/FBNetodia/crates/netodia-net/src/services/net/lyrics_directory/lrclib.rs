@@ -406,6 +406,7 @@ async fn send(
         return Err(LookupError::RateLimited { retry_after: Some(left) });
     }
 
+    log::debug!(target: "flagship_perf", "FBPERF lyrics_send");
     let response = client
         .get(url)
         .header(reqwest::header::USER_AGENT, AGENT)

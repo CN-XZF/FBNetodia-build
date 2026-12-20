@@ -24,13 +24,13 @@ const CACHE_CAP: NonZeroUsize = match NonZeroUsize::new(256) {
     Some(cap) => cap,
     None => panic!("remote cover cache capacity must be non-zero"),
 };
-const MAX_PENDING: usize = 128;
-const MAX_IN_FLIGHT: usize = 6;
+const MAX_PENDING: usize = 48;
+const MAX_IN_FLIGHT: usize = 3;
 const MAX_SOURCE_BYTES: usize = 1_048_576;
 const THUMB_SIZE: u32 = 72;
 const CARD_THUMB_SIZE: u32 = 512;
-// 64 full-resolution RGB covers occupy at most 48 MiB, separately from the row tier.
-const CARD_CACHE_CAP: NonZeroUsize = match NonZeroUsize::new(64) {
+// 24 full-resolution RGB covers occupy at most 18 MiB, separately from the row tier.
+const CARD_CACHE_CAP: NonZeroUsize = match NonZeroUsize::new(24) {
     Some(cap) => cap,
     None => panic!("card cover cache capacity must be non-zero"),
 };
@@ -154,10 +154,13 @@ impl RemoteCoverThumbs {
         let thumb_size = self.thumb_size;
         let permit = self.permits.clone().acquire_owned().await;
         let pixels = match permit {
-            Ok(_permit) => match fetch_image_bytes(&self.client, &url).await {
+            Ok(permit) => match fetch_image_bytes(&self.client, &url).await {
                 Some(bytes) => self
                     .runtime
-                    .spawn_blocking(move || decode_thumbnail(&bytes, thumb_size))
+                    .spawn_blocking(move || {
+                        let _permit = permit;
+                        decode_thumbnail(&bytes, thumb_size)
+                    })
                     .await
                     .ok()
                     .flatten(),

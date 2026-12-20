@@ -1,27 +1,41 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::services::playback_profiles;
 use crate::state::AppState;
 use crate::tasks::TaskSpawner;
 use netodia_core::error::describe;
-use netodia_engine::player::engine::handlers::{
-    PlaybackMonitorContext, PlaybackSnapshot, SnapshotSink, spawn_playback_monitor,
-};
+use netodia_engine::player::engine::handlers::{PlaybackMonitorContext, spawn_playback_monitor};
+use netodia_engine::player::engine::state::lock_state;
+use netodia_engine::player::engine::types::PersistedPlayback;
 use netodia_store::database::{DbPool, queries};
+use tokio::sync::watch;
+
+struct PlaybackSnapshot {
+    track: Option<(i64, u64)>,
+    playback: PersistedPlayback,
+}
 
 pub fn spawn(spawner: &TaskSpawner, state: &AppState) {
-    let db = state.db.clone();
-    let queue_path = state.paths.queue_path.clone();
-    let saved_state = state.clone();
-    let save: SnapshotSink = Arc::new(move |snapshot| {
-        let db = db.clone();
-        let queue_path = queue_path.clone();
-        let state = saved_state.clone();
-        Box::pin(async move {
-            persist(&db, &queue_path, snapshot).await;
-            save_profile(state).await;
-        })
+    let (save, mut pending) = watch::channel(());
+    let worker_state = state.clone();
+    spawner.spawn_cancellable(move |shutdown| async move {
+        loop {
+            tokio::select! {
+                biased;
+                () = shutdown.cancelled() => break,
+                result = pending.changed() => if result.is_err() { break },
+            }
+            // A pause or one-off transition can coincide with the periodic tick.
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            drop(pending.borrow_and_update());
+            let finished = worker_state.playback_save_finished.lock().await;
+            if *finished || shutdown.is_cancelled() {
+                break;
+            }
+            save_snapshot(&worker_state).await;
+        }
     });
 
     spawn_playback_monitor(
@@ -33,14 +47,14 @@ pub fn spawn(spawner: &TaskSpawner, state: &AppState) {
             sinks: state.sinks.clone(),
             position_tx: state.position_tx.clone(),
             signal_path_tx: state.signal_path_tx.clone(),
-            save,
+            save: save.clone(),
         },
     );
 
     let mut player = state.sinks.view_model.subscribe();
     let mut was_temporary =
         netodia_engine::player::engine::state::lock_state(&state.player_state).temporary.is_some();
-    let state = state.clone();
+    let player_state = state.player_state.clone();
     spawner.spawn_cancellable(move |shutdown| async move {
         let mut paused = false;
         loop {
@@ -50,11 +64,9 @@ pub fn spawn(spawner: &TaskSpawner, state: &AppState) {
             }
             let now_paused =
                 player.borrow_and_update().as_ref().is_some_and(|vm| vm.status == "paused");
-            let temporary = netodia_engine::player::engine::state::lock_state(&state.player_state)
-                .temporary
-                .is_some();
+            let temporary = lock_state(&player_state).temporary.is_some();
             if (now_paused && !paused) || was_temporary != temporary {
-                save_profile(state.clone()).await;
+                save.send_replace(());
             }
             paused = now_paused;
             was_temporary = temporary;
@@ -63,19 +75,35 @@ pub fn spawn(spawner: &TaskSpawner, state: &AppState) {
     log::info!("Playback monitor started");
 }
 
-async fn save_profile(state: AppState) {
+/// Wait for an in-flight save, take a final snapshot, and reject any queued ticks.
+pub async fn flush_on_exit(state: &AppState) {
+    let mut finished = state.playback_save_finished.lock().await;
+    if !*finished {
+        *finished = true;
+        save_snapshot(state).await;
+    }
+}
+
+async fn save_snapshot(state: &AppState) {
+    let snapshot = {
+        let player = lock_state(&state.player_state);
+        PlaybackSnapshot {
+            track: player
+                .current_track()
+                .filter(|track| !track.file_path.is_empty())
+                .map(|track| (track.id, player.position_ms)),
+            playback: player.to_persisted(),
+        }
+    };
+    persist(&state.db, &state.paths.queue_path, snapshot).await;
+    let state = state.clone();
     match tokio::task::spawn_blocking(move || playback_profiles::save_current(&state)).await {
-        Ok(Ok(())) => {}
+        Ok(Ok(())) => log::debug!(target: "flagship_perf", "FBPERF snapshot_saved"),
         Ok(Err(error)) => log::warn!("Playback profile: {}", describe(&error)),
         Err(error) => log::warn!("Playback profile task: {error}"),
     }
 }
 
-/// Write one periodic snapshot down: the resume position into the database and the queue into
-/// `queue.json`.
-///
-/// Survives SIGKILL and a crash; the authoritative final snapshot is still `shutdown`'s on a
-/// clean exit. Both failures are warnings — the next tick writes the same thing 30 s later.
 async fn persist(db: &DbPool, queue_path: &Path, snapshot: PlaybackSnapshot) {
     if let Some((track_id, position_ms)) = snapshot.track
         && let Err(e) = queries::track::update_last_position(
@@ -91,7 +119,9 @@ async fn persist(db: &DbPool, queue_path: &Path, snapshot: PlaybackSnapshot) {
     let path: PathBuf = queue_path.to_path_buf();
     let playback = snapshot.playback;
     // Keep the legacy fallback exclusively local for rollback to an earlier build.
-    if playback.playlist_tracks.iter().any(|track| track.file_path.is_empty()) {
+    if playback.playlist_tracks.is_empty()
+        || playback.playlist_tracks.iter().any(|track| track.file_path.is_empty())
+    {
         return;
     }
     let join = tokio::task::spawn_blocking(move || {

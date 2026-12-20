@@ -238,6 +238,7 @@ impl PlayerState {
                 (false, false) => (None, None),
             };
             if let Some(track) = track {
+                log::debug!(target: "flagship_perf", "FBPERF queue_one_off_return");
                 let mut actions = play_track_inner(self, track, position);
                 self.restore_paused(was_paused, &mut actions);
                 return actions;

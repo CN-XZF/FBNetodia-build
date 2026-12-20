@@ -23,7 +23,7 @@ pub enum ResumeSource {
     Unavailable,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct ProfilePlayback {
     version: u32,
     pub source: ResumeSource,
@@ -234,7 +234,9 @@ pub fn save_current(state: &AppState) -> AppResult<()> {
         }
     };
     write(&state.paths, &snapshot)?;
-    write_json_sync(&active_path(&state.paths), &snapshot.source)?;
+    if snapshot.source != saved_source || !active_path(&state.paths).is_file() {
+        write_json_sync(&active_path(&state.paths), &snapshot.source)?;
+    }
     remove_temporary_marker(&state.paths)
 }
 
@@ -249,6 +251,9 @@ fn remove_temporary_marker(paths: &Paths) -> AppResult<()> {
 fn write(paths: &Paths, snapshot: &ProfilePlayback) -> AppResult<()> {
     let Some(path) = snapshot.source.path(paths) else { return Ok(()) };
     if let Some(previous) = load::<ProfilePlayback>(&path).filter(|p| valid(p, snapshot.source)) {
+        if &previous == snapshot {
+            return Ok(());
+        }
         write_json_sync(&path.with_extension("prev.json"), &previous)?;
     }
     write_json_sync(&path, snapshot)

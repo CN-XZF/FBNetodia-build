@@ -56,7 +56,15 @@ use netodia_net::services::net::pacer::RequestPacer;
 pub async fn for_track(state: &AppState, track: &TrackSummary) -> Result<LyricsOutcome, AppError> {
     ensure_enabled(state)?;
     if track.file_path.is_empty() {
-        return romanized(state, netease::look_up(state, track).await).await;
+        let account = state.cloud.account_tasks_token();
+        return tokio::select! {
+            biased;
+            () = account.cancelled() => {
+                log::debug!(target: "flagship_perf", "FBPERF lyrics_cancelled");
+                Ok(LyricsOutcome::Unavailable)
+            }
+            result = async { romanized(state, netease::look_up(state, track).await).await } => result,
+        };
     }
     romanized(state, resolve(state, track).await?).await
 }

@@ -35,7 +35,7 @@ pub fn apply_results_to_slint(
     weak: &Weak<AppWindow>,
     results: &SearchResults,
     query: &str,
-    request: Option<(u64, u64)>,
+    request: Option<(u64, u64, tokio_util::sync::CancellationToken)>,
 ) {
     let sort = search_ui.state().sort.lock().clone();
     let (rows, total) = sort_track_rows(&results.tracks, &sort);
@@ -60,11 +60,17 @@ pub fn apply_results_to_slint(
         if ui.global::<netodia_ui::Nav>().get_selected_index() != 0
             || g.get_query().trim() != expected
             || search_ui.fetch_token.load(Ordering::Acquire)
-                != cache.as_ref().map_or(generation, |((token, _), _)| *token)
+                != cache.as_ref().map_or(generation, |((token, _, _), _)| *token)
         {
             return;
         }
-        if let Some(((_, account), results)) = cache {
+        if let Some(((_, account, account_task), results)) = cache {
+            if account_task.is_cancelled() {
+                g.set_loading(false);
+                g.set_failed(true);
+                g.set_results_ready(true);
+                return;
+            }
             search_ui.result_account.store(account, Ordering::Release);
             *search_ui.state().last_results.lock() = Some(results);
             *search_ui.state().last_query.lock() = expected;

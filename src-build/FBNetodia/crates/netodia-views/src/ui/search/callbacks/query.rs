@@ -23,7 +23,7 @@ pub(super) fn wire(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) 
         let weak = weak.clone();
         g.on_query_changed(move |text| {
             su.history_token.fetch_add(1, Ordering::Relaxed);
-            su.fetch_token.fetch_add(1, Ordering::AcqRel);
+            su.replace_fetch();
             if let Some(ui) = weak.upgrade() {
                 let g = ui.global::<Search>();
                 g.set_show_all_tracks(false);
@@ -47,7 +47,6 @@ pub(super) fn wire(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) 
             let q = text.to_string();
             // The commit, not `query-changed` beside it, which fires per
             // keystroke. Behind the view's 300 ms debounce or an Enter press.
-            log::debug!("search: {q:?}");
             // Reset selection if this commit targets a different
             // query than the one whose results currently populate
             // the model. Previous selection ids reference tracks
@@ -66,7 +65,7 @@ pub(super) fn wire(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) 
             if ui.global::<netodia_ui::Nav>().get_selected_index() != 0 {
                 return;
             }
-            let request = su.fetch_token.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
+            let (request, cancellation) = su.replace_fetch();
             let g = ui.global::<Search>();
             if q.trim().is_empty() {
                 apply::clear_results_on_ui(&ui);
@@ -75,7 +74,11 @@ pub(super) fn wire(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) 
             g.set_failed(false);
             g.set_results_ready(false);
             g.set_loading(true);
-            spawn_logged!(s, "search::commit", fetch::kick_search(&s, &su, &weak, q, request));
+            spawn_logged!(
+                s,
+                "search::commit",
+                fetch::kick_search(&s, &su, &weak, q, request, cancellation)
+            );
         });
     }
     {

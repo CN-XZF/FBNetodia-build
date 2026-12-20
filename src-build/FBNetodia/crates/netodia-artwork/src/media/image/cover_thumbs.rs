@@ -60,6 +60,8 @@ const CACHE_CAP: NonZeroUsize = match NonZeroUsize::new(512) {
     None => panic!("CACHE_CAP > 0"),
 };
 
+const MAX_PREWARM: usize = 48;
+
 type CachedBuf = Decoded<SharedPixelBuffer<Rgb8Pixel>>;
 
 /// A cached thumbnail and the tier size it was decoded for.
@@ -600,7 +602,7 @@ impl CoverThumbs {
     /// hot from earlier views. Duplicates are deduped here rather than at call sites — a caller
     /// passing one path per *track* must not trigger one decode per duplicate.
     ///
-    /// Work is capped at the LRU capacity, since decoding more unique paths than the cache holds
+    /// Work is capped at 48 and at the LRU capacity. Decoding more paths than the cache holds
     /// evicts the earliest with the latest. **Pass paths in display order** so the kept prefix is
     /// the visible one.
     pub fn prewarm(&self, paths: &[PathBuf]) {
@@ -608,7 +610,7 @@ impl CoverThumbs {
         let thumb_size = self.thumb_size();
         let (epoch, missing) = {
             let cache = self.cache.lock();
-            let cap = cache.cap().get();
+            let cap = cache.cap().get().min(MAX_PREWARM);
             let mut seen = HashSet::with_capacity(paths.len().min(cap));
             let missing: Vec<PathBuf> = paths
                 .iter()

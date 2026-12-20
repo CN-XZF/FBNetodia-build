@@ -288,6 +288,11 @@ impl Client {
                 return Err(Error::Cancelled);
             }
             let request = prepared.try_clone().ok_or(Error::InvalidResponse)?;
+            if endpoint.path == ep::SEARCH.path {
+                log::debug!(target: "flagship_perf", "FBPERF search_send");
+            } else if endpoint.path == ep::LYRIC.path {
+                log::debug!(target: "flagship_perf", "FBPERF lyrics_send");
+            }
             let response = match request.send().await {
                 Ok(response) => response,
                 Err(error) => {

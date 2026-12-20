@@ -58,6 +58,7 @@ pub struct AppState {
     /// one other reader.
     pub audio_health: Arc<AudioStreamHealth>,
     pub sinks: Arc<PlayerSinks>,
+    pub(crate) playback_save_finished: Arc<tokio::sync::Mutex<bool>>,
     pub position_tx: watch::Sender<Option<PositionTick>>,
     /// What the playing source goes through on its way to the device, `None` while stopped.
     pub signal_path_tx: watch::Sender<Option<SignalPath>>,
@@ -272,6 +273,7 @@ impl AppState {
             engine,
             audio_health,
             sinks,
+            playback_save_finished: Arc::new(tokio::sync::Mutex::new(false)),
             position_tx,
             signal_path_tx,
             library_changed: Signal::new(),

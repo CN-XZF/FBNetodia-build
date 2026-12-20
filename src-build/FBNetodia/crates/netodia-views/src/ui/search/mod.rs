@@ -74,6 +74,7 @@ pub struct SearchUi {
     /// once `search_all` resolves and drops its UI write if a newer keystroke
     /// superseded it. `BrowseUi::fetch_token`'s shape.
     pub(super) fetch_token: AtomicU64,
+    fetch_cancel: parking_lot::Mutex<tokio_util::sync::CancellationToken>,
     pub(super) result_account: AtomicU64,
     /// Bumped by every keystroke; the delayed `schedule_history_add` bails if it
     /// moved, a newer keystroke meaning the user is still typing.
@@ -95,9 +96,18 @@ impl SearchUi {
             )),
             section_active: AtomicBool::new(false),
             fetch_token: AtomicU64::new(0),
+            fetch_cancel: parking_lot::Mutex::new(tokio_util::sync::CancellationToken::new()),
             result_account: AtomicU64::new(0),
             history_token: AtomicU64::new(0),
         }
+    }
+
+    fn replace_fetch(&self) -> (u64, tokio_util::sync::CancellationToken) {
+        let mut cancellation = self.fetch_cancel.lock();
+        let generation = self.fetch_token.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
+        cancellation.cancel();
+        *cancellation = tokio_util::sync::CancellationToken::new();
+        (generation, cancellation.clone())
     }
 
     pub fn set_section_active(&self, active: bool) {

@@ -37,13 +37,31 @@ pub async fn kick_search(
     weak: &Weak<AppWindow>,
     query: String,
     my_token: u64,
+    cancellation: tokio_util::sync::CancellationToken,
 ) -> AppResult<()> {
     let trimmed = query.trim().to_owned();
     if search_ui.fetch_token.load(Ordering::Acquire) != my_token {
         return Ok(());
     }
+    let account_task = state.cloud.account_tasks_token();
     let account = state.cloud.status().generation;
-    let cloud_results = match state.cloud.search(&trimmed, SearchKind::Songs, 0).await {
+    let fetched = tokio::select! {
+        biased;
+        () = cancellation.cancelled() => {
+            log::debug!(target: "flagship_perf", "FBPERF search_cancelled");
+            return Ok(());
+        }
+        () = state.shutdown_token.cancelled() => return Ok(()),
+        () = account_task.cancelled() => {
+            log::debug!(target: "flagship_perf", "FBPERF search_cancelled");
+            Err(netodia_core::error::AppError::network_msg("网易云账号已变更，请重试搜索"))
+        },
+        result = tokio::time::timeout(
+            Duration::from_secs(12),
+            state.cloud.search(&trimmed, SearchKind::Songs, 0),
+        ) => result.unwrap_or_else(|_| Err(netodia_core::error::AppError::network_msg("搜索超时"))),
+    };
+    let cloud_results = match fetched {
         Ok(results) => results,
         Err(error) => {
             if search_ui.fetch_token.load(Ordering::Relaxed) == my_token {
@@ -80,7 +98,13 @@ pub async fn kick_search(
         return Ok(());
     }
 
-    apply_results_to_slint(search_ui, weak, &results, &trimmed, Some((my_token, account)));
+    apply_results_to_slint(
+        search_ui,
+        weak,
+        &results,
+        &trimmed,
+        Some((my_token, account, account_task)),
+    );
     // Schedule the 2-second delayed history add. The 2 s window is
     // Tauri parity — a query the user paused on long enough is worth
     // remembering; a fast typo isn't.

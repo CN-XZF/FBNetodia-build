@@ -81,6 +81,7 @@ pub struct SearchTrack {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SearchFailure {
+    Cancelled,
     Offline,
     SessionChanged,
     Denied,

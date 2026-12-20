@@ -15,7 +15,6 @@ use slint::ComponentHandle;
 /// shutdown paths (window close and run-loop exit).
 pub fn save_state_on_exit(app: &AppWindow, state: &AppState, runtime: &tokio::runtime::Runtime) {
     use netodia_engine::player::engine::state::lock_state;
-    use netodia_store::database::queries;
     use std::sync::atomic::{AtomicBool, Ordering};
 
     static SAVED: AtomicBool = AtomicBool::new(false);
@@ -26,11 +25,9 @@ pub fn save_state_on_exit(app: &AppWindow, state: &AppState, runtime: &tokio::ru
     if let Err(error) = netodia_app::library::playback::player_pause(&state.playback_ctx()) {
         log::warn!("save_state_on_exit: pause: {}", describe(&error));
     }
-    let (track_data, volume, is_muted) = {
-        let s = lock_state(&state.player_state);
-        let td =
-            s.current_track().filter(|t| !t.file_path.is_empty()).map(|t| (t.id, s.position_ms));
-        (td, s.volume, s.is_muted)
+    let (volume, is_muted) = {
+        let player = lock_state(&state.player_state);
+        (player.volume, player.is_muted)
     };
 
     // `Nav.sidebar-width` always holds the expanded-mode width; collapsed
@@ -76,19 +73,7 @@ pub fn save_state_on_exit(app: &AppWindow, state: &AppState, runtime: &tokio::ru
         Err(e) => log::warn!("save_state_on_exit: read views.json: {}", describe(&e)),
     }
 
-    if let Some((track_id, position_ms)) = track_data
-        && let Err(e) = runtime.block_on(queries::track::update_last_position(
-            &state.db,
-            track_id,
-            i64::try_from(position_ms).unwrap_or(i64::MAX),
-        ))
-    {
-        log::warn!("save_state_on_exit: update_last_position {track_id}: {}", describe(&e));
-    }
-
-    if let Err(e) = services::playback_profiles::save_current(state) {
-        log::warn!("save_state_on_exit: write playback profile: {}", describe(&e));
-    }
+    runtime.block_on(netodia_app::tasks::playback_monitor::flush_on_exit(state));
 }
 
 /// Cancel the shutdown token, close the task tracker, and wait up to 3 s

@@ -516,7 +516,7 @@ async fn a_suspended_seek_does_not_advance_the_queue_or_publish_the_old_clock()
         sinks: Arc::new(sinks),
         position_tx,
         signal_path_tx,
-        save: Arc::new(|_| Box::pin(async {})),
+        save: watch::channel(()).0,
     });
 
     assert!(monitor.poll() == Poll::Skipped);

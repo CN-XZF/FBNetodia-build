@@ -1,5 +1,3 @@
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,7 +12,7 @@ use super::signal_path::{SignalPath, Transport};
 use super::state::{
     PlayerAction, PlayerState, PlayerStateHandle, PositionTick, ReleaseDecision, lock_state,
 };
-use super::types::{PersistedPlayback, PlaybackStatus};
+use super::types::PlaybackStatus;
 use netodia_playback::player::playback::crossfade;
 use netodia_playback::player::playback::replaygain::TrackReplayGain;
 
@@ -262,31 +260,27 @@ fn next_needs_reopen(
     engine: &PlaybackEngine,
     player_state: &PlayerStateHandle,
     xf: crossfade::CrossfadeSettings,
+    pulled_ms: u64,
 ) -> bool {
-    if !xf.enabled {
-        return false;
-    }
     let next_path = {
         let state = lock_state(player_state);
-        state.queue.peek_next().map(|track| track.file_path.clone())
+        let lead = u64::from(xf.duration_ms).max(PRELOAD_LEAD_MS);
+        if state.duration_ms == 0
+            || state.duration_ms.saturating_sub(pulled_ms) > lead
+            || state.pause_after_current_track
+            || state.temporary.is_some()
+            || state.current_track().is_some_and(|track| track.file_path.is_empty())
+        {
+            return false;
+        }
+        state
+            .queue
+            .peek_next()
+            .filter(|track| !track.file_path.is_empty())
+            .map(|track| track.file_path.clone())
     };
     next_path.is_some_and(|path| engine.reopens_for(&path))
 }
-
-/// What the monitor knows at a save point, for whoever owns the writing.
-pub struct PlaybackSnapshot {
-    /// The playing track and how far into it, `None` when nothing is.
-    pub track: Option<(i64, u64)>,
-    pub playback: PersistedPlayback,
-}
-
-/// How the monitor hands a snapshot over.
-///
-/// A sink rather than a `DbPool` and a `Paths`: what the engine knows is where playback got to,
-/// and *where that is written down* is a question one layer up. Awaited inline at the call site,
-/// so an in-flight save still completes before shutdown wins the next select.
-pub type SnapshotSink =
-    Arc<dyn Fn(PlaybackSnapshot) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
 
 /// All long-lived handles the playback monitor needs to operate. Bundled
 /// so `spawn_playback_monitor` doesn't accumulate a long argument list as
@@ -298,7 +292,7 @@ pub struct PlaybackMonitorContext {
     pub sinks: Arc<PlayerSinks>,
     pub position_tx: watch::Sender<Option<PositionTick>>,
     pub signal_path_tx: watch::Sender<Option<SignalPath>>,
-    pub save: SnapshotSink,
+    pub save: watch::Sender<()>,
 }
 
 /// Spawns a single background task that handles position polling,
@@ -308,6 +302,7 @@ pub fn spawn_playback_monitor(tracker: &TaskTracker, ctx: PlaybackMonitorContext
     let mut monitor = Monitor::new(ctx);
     tracker.spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_millis(POLL_INTERVAL_MS));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             tokio::select! {
                 biased;
@@ -318,7 +313,7 @@ pub fn spawn_playback_monitor(tracker: &TaskTracker, ctx: PlaybackMonitorContext
                 _ = interval.tick() => {}
             }
             if monitor.poll() == Poll::Counted {
-                monitor.count_toward_save().await;
+                monitor.count_toward_save();
             }
         }
     });
@@ -338,10 +333,11 @@ struct Monitor {
     sinks: Arc<PlayerSinks>,
     position_tx: watch::Sender<Option<PositionTick>>,
     signal_path_tx: watch::Sender<Option<SignalPath>>,
-    save: SnapshotSink,
+    save: watch::Sender<()>,
     save_tick_counter: u64,
     publish: SecondGate,
     pause_watch: PauseWatch,
+    preload_attempt: Option<(u64, Option<usize>, String)>,
 }
 
 impl Monitor {
@@ -356,6 +352,7 @@ impl Monitor {
             save_tick_counter: 0,
             publish: SecondGate::default(),
             pause_watch: PauseWatch::default(),
+            preload_attempt: None,
         }
     }
 
@@ -376,6 +373,7 @@ impl Monitor {
         let release_due = self.pause_watch.due(paused && self.engine.holds_releasable_claim());
 
         if status != PlaybackStatus::Playing as u8 {
+            self.preload_attempt = None;
             if release_due {
                 release_paused_track(&self.engine, &self.player_state, &self.sinks);
             }
@@ -396,10 +394,14 @@ impl Monitor {
         // Single lock acquisition to avoid TOCTOU between gapless and EOS checks
         match self.engine.check_playback_state() {
             PlaybackCheck::GaplessTransition => {
+                self.preload_attempt = None;
                 self.advance_gapless();
                 Poll::Counted
             }
-            PlaybackCheck::EndOfStream => self.end_of_stream(),
+            PlaybackCheck::EndOfStream => {
+                self.preload_attempt = None;
+                self.end_of_stream()
+            }
             PlaybackCheck::Playing => self.playing(),
         }
     }
@@ -412,6 +414,8 @@ impl Monitor {
             if let Some(track) = state.current_track() {
                 actions.push(PlayerAction::UpdatePlayCount(track.id));
             }
+
+            log::debug!(target: "flagship_perf", "FBPERF queue_gapless");
 
             // Advance queue — update state only (the deck is already playing).
             // The next gapless preload is staged later, by the `Playing`
@@ -439,6 +443,7 @@ impl Monitor {
             {
                 return Vec::new();
             }
+            log::debug!(target: "flagship_perf", "FBPERF queue_eos");
             advanced = true;
             state.build_end_of_stream_actions()
         });
@@ -448,7 +453,7 @@ impl Monitor {
     /// Normal tick: update position with lightweight event.
     fn playing(&mut self) -> Poll {
         let backend = self.read_backend();
-        let (decided, transport) = {
+        let (decided, transport, queue_version, index) = {
             let mut state = lock_state(&self.player_state);
             let transport = Transport {
                 volume: state.volume,
@@ -456,7 +461,12 @@ impl Monitor {
                 speed: state.playback_speed,
                 crossfading: backend.crossfading,
             };
-            (evaluate_playing_tick(&mut state, backend), transport)
+            (
+                evaluate_playing_tick(&mut state, backend),
+                transport,
+                state.queue.version,
+                state.queue.current_index,
+            )
         };
         publish_signal_path(&self.signal_path_tx, self.engine.signal_path(transport));
         let Some(PlayingTick { tick, late_preload, crossfade }) = decided else {
@@ -480,7 +490,11 @@ impl Monitor {
                 state.build_crossfade_actions(decision)
             });
         } else if let Some((path, rg)) = late_preload {
-            self.engine.preload_gapless(Some(&path), rg);
+            let attempt = (queue_version, index, path);
+            if self.preload_attempt.as_ref() != Some(&attempt) {
+                self.engine.preload_gapless(Some(&attempt.2), rg);
+                self.preload_attempt = Some(attempt);
+            }
         }
         Poll::Counted
     }
@@ -489,8 +503,14 @@ impl Monitor {
     /// takes this as an input.
     fn read_backend(&self) -> BackendSnapshot {
         let xf = self.engine.crossfade_settings();
-        // Ahead of the positions, which a first open of the next file would leave stale.
-        let next_needs_reopen = next_needs_reopen(&self.engine, &self.player_state, xf);
+        // Probe only near a possible transition. Re-read positions after the first open.
+        let next_needs_reopen = xf.enabled
+            && next_needs_reopen(
+                &self.engine,
+                &self.player_state,
+                xf,
+                self.engine.query_position(),
+            );
         BackendSnapshot {
             position_ms: self.engine.query_heard_position(),
             pulled_ms: self.engine.query_position(),
@@ -501,25 +521,12 @@ impl Monitor {
         }
     }
 
-    /// Snapshots under the state lock and awaits the sink inline — the monitor task
-    /// itself is tracked by `tracker`, so an in-flight save completes before shutdown
-    /// wins on the next select.
-    async fn count_toward_save(&mut self) {
+    /// Signal the writer without waiting for disk or building a queue snapshot here.
+    fn count_toward_save(&mut self) {
         self.save_tick_counter = (self.save_tick_counter + 1) % SAVE_EVERY_N_TICKS;
-        if self.save_tick_counter != 0 {
-            return;
+        if self.save_tick_counter == 0 {
+            self.save.send_replace(());
         }
-        let snapshot = {
-            let state = lock_state(&self.player_state);
-            PlaybackSnapshot {
-                track: state
-                    .current_track()
-                    .filter(|track| !track.file_path.is_empty())
-                    .map(|track| (track.id, state.position_ms)),
-                playback: state.to_persisted(),
-            }
-        };
-        (self.save)(snapshot).await;
     }
 }
 

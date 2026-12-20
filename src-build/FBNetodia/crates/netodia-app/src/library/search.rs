@@ -22,21 +22,35 @@ pub async fn search_group(
     request: &SearchRequest,
     source: &SourceScope,
     next_page: Option<&str>,
+    cancellation: &tokio_util::sync::CancellationToken,
 ) -> SearchGroup {
     let combined = request.sources.iter().any(|other| other.platform() != source.platform());
     let signed_in = matches!(source, SourceScope::NetEase { account: Some(_), .. });
-    let result = if !request.sources.contains(source)
-        || (combined && !source.platform().allows(Operation::AggregateSearch, signed_in, true))
-    {
-        SearchGroupState::Failed(SearchFailure::Denied)
-    } else if request.keyword.trim().is_empty() {
-        SearchGroupState::Ready { tracks: Vec::new(), next_page: None }
-    } else {
-        match source {
-            SourceScope::Local if next_page.is_none() => local_group(state, request).await,
-            SourceScope::Local => SearchGroupState::Failed(SearchFailure::Unavailable),
-            SourceScope::NetEase { .. } => netease_group(state, request, source, next_page).await,
+    let fetch = async {
+        if !request.sources.contains(source)
+            || (combined && !source.platform().allows(Operation::AggregateSearch, signed_in, true))
+        {
+            SearchGroupState::Failed(SearchFailure::Denied)
+        } else if request.keyword.trim().is_empty() {
+            SearchGroupState::Ready { tracks: Vec::new(), next_page: None }
+        } else {
+            match source {
+                SourceScope::Local if next_page.is_none() => local_group(state, request).await,
+                SourceScope::Local => SearchGroupState::Failed(SearchFailure::Unavailable),
+                SourceScope::NetEase { .. } => {
+                    netease_group(state, request, source, next_page).await
+                }
+            }
         }
+    };
+    let result = tokio::select! {
+        biased;
+        () = cancellation.cancelled() => {
+            log::debug!(target: "flagship_perf", "FBPERF search_cancelled");
+            SearchGroupState::Failed(SearchFailure::Cancelled)
+        }
+        () = state.shutdown_token.cancelled() => SearchGroupState::Failed(SearchFailure::Cancelled),
+        result = fetch => result,
     };
     SearchGroup { request_id: request.id, source: source.clone(), state: result }
 }

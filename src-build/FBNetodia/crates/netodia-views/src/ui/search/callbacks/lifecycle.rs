@@ -45,7 +45,7 @@ pub(super) fn wire(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) 
                 }
             }
             if !active {
-                su.fetch_token.fetch_add(1, Ordering::AcqRel);
+                su.replace_fetch();
                 su.history_token.fetch_add(1, Ordering::AcqRel);
             }
             if !active && let Some(ui) = weak.upgrade() {

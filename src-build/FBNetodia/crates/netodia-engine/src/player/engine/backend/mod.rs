@@ -699,11 +699,12 @@ impl PlaybackEngine {
 
         // Decode off the deck lock, as in `play_media` — a preload fires right
         // when a stall in position publication would be most visible.
+        log::debug!(target: "flagship_perf", "FBPERF preload_attempt");
         let decoded = match self.open_for_gapless(path) {
             Ok(Some(decoded)) => decoded,
             Ok(None) => return,
             Err(e) => {
-                log::warn!("Failed to preload gapless track {path}: {}", describe(&e));
+                log::warn!("Failed to preload the next gapless track: {}", describe(&e));
                 self.gapless_pending.store(false, Ordering::Release);
                 return;
             }
@@ -713,7 +714,7 @@ impl PlaybackEngine {
         // rather than a source, for the reason the other two appends do.
         let decks = self.lock_decks();
         if self.deck_epoch.load(Ordering::Acquire) != epoch {
-            log::debug!("Dropping stale gapless preload of {path}");
+            log::debug!("Dropping stale gapless preload");
             return;
         }
         let deck = decks.active();
@@ -726,11 +727,13 @@ impl PlaybackEngine {
         // the monitor's late preload, from its `Playing` branch, and
         // `start_track` appends under this same lock.
         if deck.voice.is_empty() {
-            log::debug!("Dropping gapless preload of {path}: nothing left to follow");
+            log::debug!("Dropping gapless preload: nothing left to follow");
             return;
         }
         deck.stage(|d| self.build_source(decoded, baked_rg, d));
         self.gapless_pending.store(true, Ordering::Release);
+        drop(decks);
+        log::debug!(target: "flagship_perf", "FBPERF preload_staged");
     }
 
     /// Free the sources the audio callback has finished with.

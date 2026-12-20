@@ -78,7 +78,10 @@ fn reseed(weak: &Weak<AppWindow>, state: &AppState, np_state: &Rc<NowPlayingStat
     let state = state.clone();
     let np_state = np_state.clone();
     let res = slint::spawn_local(Compat::new(async move {
-        let Ok(outcome) = Abortable::new(fetch(&state, &track), token).await else { return };
+        let Ok(outcome) = Abortable::new(fetch(&state, &track), token).await else {
+            log::debug!(target: "flagship_perf", "FBPERF lyrics_cancelled");
+            return;
+        };
         let Some(ui) = weak.upgrade() else { return };
         // The song may have moved under the lookup; the claim taken above is what says so, and it
         // is the same test the two other edges dedupe on.
