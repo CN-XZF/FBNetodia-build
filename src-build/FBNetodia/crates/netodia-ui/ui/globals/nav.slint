@@ -25,6 +25,9 @@ export global Nav {
     callback save-track-list-offset(string, length);
     callback save-track-list-focus(string, string);
     callback open-platform(int);
+    // Rust publishes domain labels and browser access in the same provider order.
+    in-out property <[string]> platform-domains: ["", "", "", ""];
+    in-out property <[bool]> platform-website-enabled: [false, false, false, false];
     in-out property <bool> narrow-window;
     out property <bool> rail-compact: root.sidebar-collapsed || root.narrow-window;
 

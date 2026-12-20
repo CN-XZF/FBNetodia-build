@@ -1,4 +1,6 @@
 import { CloudAccount } from "../../settings.slint";
+import { Nav } from "../../globals/nav.slint";
+import { Playlists } from "../../globals/playlists.slint";
 import { Theme } from "../../theme.slint";
 import { SettingsPage } from "../../globals/settings-page.slint";
 import { SectionCard } from "../../components/settings/section-card.slint";
@@ -13,11 +15,17 @@ export component NeteaseAccountSection inherits Rectangle {
     vertical-stretch: 0;
 
     in property <string> tab-name;
-    in-out property <int> login-mode: 2; // 0 phone, 1 email, 2 QR code
+    in-out property <int> login-mode <=> CloudAccount.login-mode;
     in-out property <string> phone;
     in-out property <string> country-code: "86";
     in-out property <string> email;
     in-out property <string> password;
+    private property <bool> can-submit: !CloudAccount.busy && root.password != ""
+        && (root.login-mode == 0 ? root.phone != "" && root.country-code != ""
+            : root.login-mode == 1 && root.email != "");
+    private property <bool> searching: SettingsPage.search-query != "";
+    changed searching => { root.password = ""; }
+    changed login-mode => { root.password = ""; }
 
     property <string> card-title: @tr("NetEase account");
     property <string> account-label: @tr("NetEase Music account");
@@ -40,7 +48,23 @@ export component NeteaseAccountSection inherits Rectangle {
         if root.has-matches: SectionCard {
             title: root.card-title;
 
-            if CloudAccount.logged-in: VerticalLayout {
+            if root.searching: HorizontalLayout {
+                padding: Theme.pad-lg;
+                spacing: Theme.pad-md;
+                Text {
+                    text: CloudAccount.logged-in ? CloudAccount.account-name : root.login-label;
+                    color: Theme.text;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    min-width: 0px;
+                }
+                SectionButton {
+                    label: root.card-title;
+                    clicked => { Nav.open-account(); }
+                }
+            }
+            if !root.searching && CloudAccount.logged-in: VerticalLayout {
                 padding: Theme.pad-lg;
                 spacing: Theme.pad-md;
 
@@ -70,6 +94,17 @@ export component NeteaseAccountSection inherits Rectangle {
                 }
                 HorizontalLayout {
                     alignment: end;
+                    spacing: Theme.pad-sm;
+                    SectionButton {
+                        label: @tr("Collected playlists");
+                        button-enabled: !CloudAccount.busy;
+                        clicked => {
+                            Playlists.category = 0;
+                            Playlists.category-changed(0);
+                            Nav.selected-index = 3;
+                            Nav.persist-selected-index(3);
+                        }
+                    }
                     SectionButton {
                         label: @tr("Sign out");
                         leading-icon-image: @image-url("../../assets/icons/lucide/log-out.svg");
@@ -80,7 +115,7 @@ export component NeteaseAccountSection inherits Rectangle {
                 }
             }
 
-            if !CloudAccount.logged-in: VerticalLayout {
+            if !root.searching && !CloudAccount.logged-in: VerticalLayout {
                 padding: Theme.pad-lg;
                 spacing: Theme.pad-md;
 
@@ -101,8 +136,8 @@ export component NeteaseAccountSection inherits Rectangle {
                         primary: root.login-mode == 0;
                         button-enabled: !CloudAccount.busy;
                         clicked => {
-                            CloudAccount.cancel-qr-login();
                             root.login-mode = 0;
+                            CloudAccount.notice = "";
                         }
                     }
                     SectionButton {
@@ -111,19 +146,16 @@ export component NeteaseAccountSection inherits Rectangle {
                         primary: root.login-mode == 1;
                         button-enabled: !CloudAccount.busy;
                         clicked => {
-                            CloudAccount.cancel-qr-login();
                             root.login-mode = 1;
+                            CloudAccount.notice = "";
                         }
                     }
                     SectionButton {
                         label: @tr("QR code");
                         leading-icon-image: @image-url("../../assets/icons/lucide/qr-code.svg");
                         primary: root.login-mode == 2;
-                        button-enabled: !CloudAccount.busy;
-                        clicked => {
-                            root.login-mode = 2;
-                            CloudAccount.start-qr-login();
-                        }
+                        button-enabled: !CloudAccount.busy && !CloudAccount.qr-mode;
+                        clicked => { root.login-mode = 2; }
                     }
                 }
 
@@ -151,7 +183,7 @@ export component NeteaseAccountSection inherits Rectangle {
                         SectionButton {
                             label: @tr("Sign in");
                             leading-icon-image: @image-url("../../assets/icons/lucide/log-in.svg");
-                            button-enabled: !CloudAccount.busy;
+                            button-enabled: root.can-submit;
                             clicked => { root.submit-phone(); }
                         }
                     }
@@ -176,7 +208,7 @@ export component NeteaseAccountSection inherits Rectangle {
                         SectionButton {
                             label: @tr("Sign in");
                             leading-icon-image: @image-url("../../assets/icons/lucide/log-in.svg");
-                            button-enabled: !CloudAccount.busy;
+                            button-enabled: root.can-submit;
                             clicked => { root.submit-email(); }
                         }
                     }
@@ -215,6 +247,12 @@ export component NeteaseAccountSection inherits Rectangle {
                             }
                             HorizontalLayout {
                                 alignment: center;
+                                spacing: Theme.pad-sm;
+                                if CloudAccount.qr-status >= 1 && CloudAccount.qr-status <= 3: SectionButton {
+                                    label: @tr("Cancel");
+                                    primary: false;
+                                    clicked => { CloudAccount.cancel-qr-login(); }
+                                }
                                 SectionButton {
                                     label: @tr("Refresh code");
                                     leading-icon-image: @image-url("../../assets/icons/lucide/refresh-cw.svg");
@@ -249,12 +287,14 @@ export component NeteaseAccountSection inherits Rectangle {
     }
 
     public function submit-phone() {
+        if (!root.can-submit || root.login-mode != 0) { return; }
         CloudAccount.notice = "";
         CloudAccount.login-phone(root.phone, root.country-code, root.password);
         root.password = "";
     }
 
     public function submit-email() {
+        if (!root.can-submit || root.login-mode != 1) { return; }
         CloudAccount.notice = "";
         CloudAccount.login-email(root.email, root.password);
         root.password = "";

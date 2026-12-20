@@ -222,8 +222,8 @@ export component AppWindow inherits Window {
     // switching away from Services ends it even though `CloudAccount` outlives the view itself.
     property <bool> watched-qr-login-page-active:
         self.watched-nav-idx == 9 && !Nav.now-playing-open
-        && (SettingsPage.tab-idx == SettingsPage.tab-services
-            || SettingsPage.search-query != "");
+        && SettingsPage.tab-idx == SettingsPage.tab-services
+        && SettingsPage.search-query == "" && CloudAccount.qr-mode;
     changed watched-qr-login-page-active => {
         CloudAccount.qr-page-active-changed(self.watched-qr-login-page-active);
     }
