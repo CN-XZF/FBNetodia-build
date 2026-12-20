@@ -33,16 +33,33 @@ pub enum Login {
     ExternalOnly,
 }
 
+/// Fixed service order shared by the settings model and its click handler.
+/// Only a platform index crosses the UI boundary when a link is activated.
+pub struct Service {
+    pub platform: Platform,
+    url: &'static str,
+}
+
+pub const SERVICES: [Service; 4] = [
+    Service { platform: Platform::QqMusic, url: "https://y.qq.com/" },
+    Service { platform: Platform::Kugou, url: "https://www.kugou.com/" },
+    Service { platform: Platform::Spotify, url: "https://open.spotify.com/" },
+    Service { platform: Platform::Qishui, url: "https://www.douyin.com/qishui/" },
+];
+
+impl Service {
+    pub fn domain(&self) -> &'static str {
+        self.url.strip_prefix("https://").and_then(|s| s.split('/').next()).unwrap_or_default()
+    }
+
+    pub fn website(&self) -> Option<&'static str> {
+        self.platform.allows(Operation::Website, false, true).then_some(self.url)
+    }
+}
+
 impl Platform {
     pub fn website(index: i32) -> Option<&'static str> {
-        let (provider, url) = match index {
-            0 => (Self::QqMusic, "https://y.qq.com/"),
-            1 => (Self::Kugou, "https://www.kugou.com/"),
-            2 => (Self::Spotify, "https://open.spotify.com/"),
-            3 => (Self::Qishui, "https://www.douyin.com/qishui/"),
-            _ => return None,
-        };
-        provider.allows(Operation::Website, false, true).then_some(url)
+        SERVICES.get(usize::try_from(index).ok()?)?.website()
     }
 
     pub const fn login(self) -> Login {
@@ -121,6 +138,15 @@ pub struct PlaylistKey {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn platform_links_match_the_displayed_domains() {
+        let domains = ["y.qq.com", "www.kugou.com", "open.spotify.com", "www.douyin.com"];
+        for ((index, service), domain) in (0..).zip(&SERVICES).zip(domains) {
+            assert_eq!(service.domain(), domain);
+            assert_eq!(Platform::website(index), Some(service.url));
+        }
+    }
 
     #[test]
     fn external_connectors_cannot_gain_access_from_an_account_or_a_numeric_id() {
