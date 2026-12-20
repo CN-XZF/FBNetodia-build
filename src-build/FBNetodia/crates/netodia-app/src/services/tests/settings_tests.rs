@@ -408,10 +408,13 @@ fn test_corner_radius_default_is_an_os_preset() -> Result<(), AppError> {
 }
 
 #[test]
-fn test_resume_on_startup_defaults_false() -> Result<(), AppError> {
-    let json = "{}";
+fn test_legacy_resume_on_startup_is_ignored_and_not_saved() -> Result<(), AppError> {
+    let json = r#"{"resume_on_startup": true, "is_muted": true, "gapless_playback": false}"#;
     let settings: SettingsData = serde_json::from_str(json).map_err(|e| json_err(&e))?;
-    assert!(!settings.playback.resume_on_startup);
+    assert!(settings.playback.is_muted);
+    assert!(!settings.playback.gapless_playback);
+    let saved = serde_json::to_value(&settings).map_err(|e| json_err(&e))?;
+    assert!(saved.get("resume_on_startup").is_none());
     Ok(())
 }
 
