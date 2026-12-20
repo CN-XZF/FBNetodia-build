@@ -30,7 +30,7 @@ pub struct Paths {
     pub logs_dir: PathBuf,
 }
 
-/// The folder an installed FBNetodia owns under the platform's data directory.
+/// The folder an installed `FBNetodia` owns under the platform's data directory.
 const DATA_DIR_NAME: &str = "FengBroMusic";
 
 /// Its sibling for a build run out of the source tree.
