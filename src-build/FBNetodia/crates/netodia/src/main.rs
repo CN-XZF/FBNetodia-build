@@ -81,8 +81,11 @@ fn main() -> AppResult<()> {
     // so the guard has to stay alive for as long as the event loop runs.
     let runtime_guard = runtime.enter();
 
-    let paths = boot::legacy_import::prepare(paths, &runtime, file_open_listener.is_some())
-        .unwrap_or_else(|error| exit_on_failure(&error, None));
+    let Some(paths) = boot::legacy_import::prepare(paths, &runtime, file_open_listener.is_some())
+        .unwrap_or_else(|error| exit_on_failure(&error, None))
+    else {
+        return Ok(());
+    };
 
     let (state, channels) = runtime
         .block_on(AppState::init(paths, runtime.handle().clone()))
@@ -94,8 +97,6 @@ fn main() -> AppResult<()> {
     );
 
     let spawner = tasks::TaskSpawner::from_state(&state);
-    boot::tasks::spawn_background_tasks(&spawner, &state, channels);
-    boot::tasks::restore_persisted_playback(&runtime, &state);
 
     // Read `settings.json` and `views.json` once and reuse them everywhere.
     let startup_settings: Option<services::settings::SettingsData> =
@@ -103,10 +104,18 @@ fn main() -> AppResult<()> {
     let startup_view_state: Option<services::view_state::ViewStateData> =
         library::settings::get_view_state(&state.paths).ok();
 
-    // A normal launch leaves the restored track paused. Files passed on the
-    // command line replace the restored queue and start playing as requested.
-    if !startup_files.is_empty() {
+    let opened_files = !startup_files.is_empty();
+    let resume = startup_settings.as_ref().is_some_and(|settings| settings.resume_playback_on_startup);
+    let restore_on_login = (!opened_files).then(|| (state.engine.reserve_selection(), resume));
+    boot::tasks::restore_persisted_playback(&runtime, &state);
+    boot::tasks::spawn_background_tasks(&spawner, &state, channels, restore_on_login);
+    if opened_files {
         boot::tasks::open_startup_files(&runtime, &state, &startup_files);
+    } else if let Some((selection, true)) = restore_on_login
+        && services::playback_profiles::startup_source(&state.paths)
+            == services::playback_profiles::ResumeSource::Local
+    {
+        library::playback::resume_startup(&state.playback_ctx(), selection);
     }
 
     boot::tasks::spawn_resume_watching(&spawner, &state);
@@ -120,6 +129,7 @@ fn main() -> AppResult<()> {
         &spawner,
         startup_settings.as_ref(),
         startup_view_state.as_ref(),
+        opened_files,
         file_open_listener,
     )
     .unwrap_or_else(|error| exit_on_failure(&error, cleanup));

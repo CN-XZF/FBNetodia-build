@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use crate::services::playback_profiles::{self, ProfilePlayback, ResumeSource};
 use crate::services::settings::{mutate_settings, read_settings};
 use crate::state::{AppState, PlaybackContext};
 use netodia_artwork::media::image::artwork::CoverCache;
@@ -11,7 +12,7 @@ use netodia_engine::player::engine::actions::emit_and_execute;
 use netodia_engine::player::engine::event_sink::PlayerSinks;
 use netodia_engine::player::engine::queue::current_index_to_i32;
 use netodia_engine::player::engine::state::{
-    PlayerAction, PlayerState, PlayerStateHandle, lock_state, play_track_inner, restore_queue,
+    MAX_VOLUME, PlayerAction, PlayerState, PlayerStateHandle, lock_state, play_track_inner, restore_queue,
     with_state_emit,
 };
 use netodia_engine::player::engine::types::{PersistableQueue, PersistedPlayback, RepeatMode};
@@ -361,11 +362,59 @@ fn load_persisted_playback(paths: &Paths) -> Option<PersistedPlayback> {
 /// Gather then apply, because the two halves are testable at different costs: [`plan_restore`]
 /// needs a pool and a data directory, and the apply restores the queue state.
 pub async fn restore_persisted_playback(state: &AppState) -> AppResult<()> {
-    let persisted = load_persisted_playback(&state.paths);
+    let source = playback_profiles::startup_source(&state.paths);
+    let load_local = !matches!(source, ResumeSource::NetEase(_));
+    let profile = load_local.then(|| playback_profiles::read(&state.paths, ResumeSource::Local)).flatten();
+    let persisted = if load_local {
+        profile.as_ref().map(|profile| profile.playback.clone()).or_else(|| {
+            // A legacy queue does not carry authenticated ownership for its cloud rows.
+            load_persisted_playback(&state.paths).filter(|playback| {
+                playback.playlist_tracks.iter().all(|track| !track.file_path.is_empty())
+            })
+        })
+    } else {
+        None
+    };
     let plan = plan_restore(&state.db, &state.paths, persisted).await?;
-    emit_and_execute(&*state.engine, &state.player_state, &state.sinks, |s| apply_restore(s, plan));
-
+    emit_and_execute(&*state.engine, &state.player_state, &state.sinks, |s| {
+        apply_profile_audio(s, profile.as_ref());
+        apply_restore(s, plan)
+    });
     Ok(())
+}
+
+pub async fn restore_verified_cloud_queue(state: &AppState, selection: u64) -> AppResult<bool> {
+    let session = state.cloud.status();
+    let Some(account) = session.account else { return Ok(false) };
+    let source = ResumeSource::NetEase(account.id);
+    if playback_profiles::startup_source(&state.paths) != source {
+        return Ok(false);
+    }
+    let Some(profile) = playback_profiles::read(&state.paths, source) else { return Ok(false) };
+    let plan = plan_restore(&state.db, &state.paths, Some(profile.playback.clone())).await?;
+    let _exec = state.player_state.lock_exec();
+    let live = state.cloud.status();
+    if !state.engine.is_playback_request_current(selection)
+        || live.generation != session.generation
+        || live.account.as_ref().map(|account| account.id) != Some(account.id)
+    {
+        return Ok(false);
+    }
+    let restored = with_state_emit(&state.player_state, &state.sinks, |player| {
+        player.cloud_queue_owner = Some((account.id, session.generation));
+        apply_profile_audio(player, Some(&profile));
+        drop(apply_restore(player, plan));
+        player.current_track().is_some()
+    });
+    Ok(restored)
+}
+
+fn apply_profile_audio(player: &mut PlayerState, profile: Option<&ProfilePlayback>) {
+    if let Some(profile) = profile {
+        player.volume = profile.volume.min(MAX_VOLUME);
+        player.is_muted = profile.muted;
+        player.pre_mute_volume = player.volume;
+    }
 }
 
 /// Everything a restart puts back, resolved before anything touches `PlayerState`.
@@ -412,11 +461,24 @@ async fn resolve_persisted_playlist(
         return Ok((None, Vec::new()));
     };
     if persisted.playlist_tracks.is_empty() {
-        let summaries = queries::track::get_track_summaries_by_ids(db, &persisted.queue.track_ids)
+        let local_ids = &persisted.queue.track_ids;
+        let by_id: HashMap<_, _> = queries::track::get_track_summaries_by_ids(db, local_ids)
             .await?
             .into_iter()
-            .map(Arc::new)
+            .map(|track| (track.id, track))
             .collect();
+        let index = usize::try_from(persisted.queue.current_index).ok();
+        let mut current = None;
+        let mut summaries = Vec::new();
+        for (old_index, id) in local_ids.iter().enumerate() {
+            if let Some(track) = by_id.get(id) {
+                if current.is_none() && index.is_some_and(|index| old_index >= index) {
+                    current = Some(summaries.len());
+                }
+                summaries.push(Arc::new(track.clone()));
+            }
+        }
+        persisted.queue.current_index = current_index_to_i32(current);
         return Ok((Some(persisted), summaries));
     }
 
@@ -449,17 +511,19 @@ async fn resolve_persisted_playlist(
 
     let old_current = usize::try_from(persisted.playlist_current_index).ok();
     let selected_current = old_current.and_then(|index| old_to_new.get(index).copied().flatten());
-    let remapped_current = selected_current
-        .or_else(|| {
-            old_current.and_then(|index| {
-                old_to_new.iter().skip(index.saturating_add(1)).find_map(|index| *index)
-            })
+    let remapped_current = selected_current.or_else(|| {
+        old_current.and_then(|index| {
+            old_to_new.iter().skip(index.saturating_add(1)).find_map(|index| *index)
         })
-        .or_else(|| old_current.and_then(|_| summaries.len().checked_sub(1)));
+    });
 
-    if let (Some(index), Some(position_ms)) = (selected_current, persisted.current_position_ms) {
+    if let (Some(index), Some(position_ms)) = (remapped_current, persisted.current_position_ms) {
         let mut current = (*summaries[index]).clone();
-        current.last_position = i64::try_from(position_ms).unwrap_or(i64::MAX);
+        current.last_position = if selected_current == remapped_current {
+            i64::try_from(position_ms).unwrap_or(i64::MAX)
+        } else {
+            0
+        };
         summaries[index] = Arc::new(current);
     }
 

@@ -4,7 +4,6 @@
 use netodia_app::services;
 use netodia_app::state::AppState;
 use netodia_core::error::describe;
-use netodia_core::utils;
 use netodia_platform::services::platform::single_instance::RESPAWN_ENV;
 use netodia_ui::{AppWindow, Nav};
 use netodia_views::ui;
@@ -24,10 +23,13 @@ pub fn save_state_on_exit(app: &AppWindow, state: &AppState, runtime: &tokio::ru
         return;
     }
 
-    let (track_data, persistable, volume, is_muted) = {
+    if let Err(error) = netodia_app::library::playback::player_pause(&state.playback_ctx()) {
+        log::warn!("save_state_on_exit: pause: {}", describe(&error));
+    }
+    let (track_data, volume, is_muted) = {
         let s = lock_state(&state.player_state);
-        let td = s.current_track().map(|t| (t.id, s.position_ms));
-        (td, s.to_persisted(), s.volume, s.is_muted)
+        let td = s.current_track().filter(|t| !t.file_path.is_empty()).map(|t| (t.id, s.position_ms));
+        (td, s.volume, s.is_muted)
     };
 
     // `Nav.sidebar-width` always holds the expanded-mode width; collapsed
@@ -83,8 +85,8 @@ pub fn save_state_on_exit(app: &AppWindow, state: &AppState, runtime: &tokio::ru
         log::warn!("save_state_on_exit: update_last_position {track_id}: {}", describe(&e));
     }
 
-    if let Err(e) = utils::atomic_file::write_json_sync(&state.paths.queue_path, &persistable) {
-        log::warn!("save_state_on_exit: write queue.json: {}", describe(&e));
+    if let Err(e) = services::playback_profiles::save_current(state) {
+        log::warn!("save_state_on_exit: write playback profile: {}", describe(&e));
     }
 }
 

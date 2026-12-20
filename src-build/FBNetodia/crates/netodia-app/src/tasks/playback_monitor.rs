@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use crate::state::AppState;
 use crate::tasks::TaskSpawner;
+use crate::services::playback_profiles;
 use netodia_core::error::describe;
 use netodia_engine::player::engine::handlers::{
     PlaybackMonitorContext, PlaybackSnapshot, SnapshotSink, spawn_playback_monitor,
@@ -12,10 +13,15 @@ use netodia_store::database::{DbPool, queries};
 pub fn spawn(spawner: &TaskSpawner, state: &AppState) {
     let db = state.db.clone();
     let queue_path = state.paths.queue_path.clone();
+    let saved_state = state.clone();
     let save: SnapshotSink = Arc::new(move |snapshot| {
         let db = db.clone();
         let queue_path = queue_path.clone();
-        Box::pin(async move { persist(&db, &queue_path, snapshot).await })
+        let state = saved_state.clone();
+        Box::pin(async move {
+            persist(&db, &queue_path, snapshot).await;
+            save_profile(state).await;
+        })
     });
 
     spawn_playback_monitor(
@@ -30,7 +36,32 @@ pub fn spawn(spawner: &TaskSpawner, state: &AppState) {
             save,
         },
     );
+
+    let mut player = state.sinks.view_model.subscribe();
+    let state = state.clone();
+    spawner.spawn_cancellable(move |shutdown| async move {
+        let mut paused = false;
+        loop {
+            tokio::select! {
+                () = shutdown.cancelled() => break,
+                event = player.changed() => if event.is_err() { break },
+            }
+            let now_paused = player.borrow_and_update().as_ref().is_some_and(|vm| vm.status == "paused");
+            if now_paused && !paused {
+                save_profile(state.clone()).await;
+            }
+            paused = now_paused;
+        }
+    });
     log::info!("Playback monitor started");
+}
+
+async fn save_profile(state: AppState) {
+    match tokio::task::spawn_blocking(move || playback_profiles::save_current(&state)).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => log::warn!("Playback profile: {}", describe(&error)),
+        Err(error) => log::warn!("Playback profile task: {error}"),
+    }
 }
 
 /// Write one periodic snapshot down: the resume position into the database and the queue into
@@ -52,6 +83,10 @@ async fn persist(db: &DbPool, queue_path: &Path, snapshot: PlaybackSnapshot) {
 
     let path: PathBuf = queue_path.to_path_buf();
     let playback = snapshot.playback;
+    // Keep the legacy fallback exclusively local for rollback to an earlier build.
+    if playback.playlist_tracks.iter().any(|track| track.file_path.is_empty()) {
+        return;
+    }
     let join = tokio::task::spawn_blocking(move || {
         netodia_core::utils::atomic_file::write_json_sync(&path, &playback)
     })

@@ -102,6 +102,7 @@ pub async fn player_play_tracks_reserved(
     let first = summaries[start].clone();
     let seat = move |s: &mut PlayerState| {
         s.cloud_stream = None;
+        s.cloud_queue_owner = None;
         s.queue.clear();
         if let Some(shuffle) = shuffle {
             s.queue.shuffle_enabled = shuffle;
@@ -166,6 +167,22 @@ pub(crate) async fn switch_to_local(
 pub fn player_play(ctx: &PlaybackContext) -> Result<(), AppError> {
     ctx.emit_and_execute(|s| play_actions(s, &ctx.engine));
     Ok(())
+}
+
+pub fn resume_startup(ctx: &PlaybackContext, selection: u64) {
+    netodia_engine::player::engine::actions::emit_and_execute_reserved(
+        &ctx.engine,
+        &ctx.player_state,
+        &ctx.sinks,
+        selection,
+        |state| {
+            if state.status == PlaybackStatus::Paused && state.current_track().is_some() {
+                play_actions(state, &ctx.engine)
+            } else {
+                Vec::new()
+            }
+        },
+    );
 }
 
 /// Resume the paused track, or start it again where its deck no longer holds it, which is what a

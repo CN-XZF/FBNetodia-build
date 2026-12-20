@@ -21,8 +21,9 @@ pub fn spawn_background_tasks(
     spawner: &tasks::TaskSpawner,
     state: &AppState,
     mut channels: StartupChannels,
+    restore_on_login: Option<(u64, bool)>,
 ) {
-    let cloud = state.cloud.clone();
+    let startup = state.clone();
     spawner.spawn_cancellable(move |shutdown| async move {
         let retry_delays = [
             std::time::Duration::ZERO,
@@ -34,13 +35,36 @@ pub fn spawn_background_tasks(
                 () = shutdown.cancelled() => return,
                 () = tokio::time::sleep(delay) => {},
             }
-            match cloud.restore_session().await {
-                Ok(_) => return,
+            match startup.cloud.restore_session().await {
+                Ok(true) => {
+                    if let Some((selection, resume)) = restore_on_login {
+                        match library::queue::restore_verified_cloud_queue(&startup, selection).await {
+                            Ok(true) if resume => {
+                                library::playback::resume_startup(&startup.playback_ctx(), selection);
+                            }
+                            Ok(_) => {}
+                            Err(error) => log::warn!("Restore account playback: {}", describe(&error)),
+                        }
+                    }
+                    return;
+                }
+                Ok(false) => return,
                 Err(error) => log::warn!("NetEase session restore: {}", describe(&error)),
             }
         }
     });
 
+    let playback = state.cloud_playback.clone();
+    let mut account = playback.subscribe_account();
+    spawner.spawn_cancellable(move |shutdown| async move {
+        loop {
+            tokio::select! {
+                () = shutdown.cancelled() => return,
+                event = account.changed() => if event.is_err() { return },
+            }
+            playback.clear_foreign_queue();
+        }
+    });
     tasks::playback_monitor::spawn(spawner, state);
     tasks::netease_listening::spawn(spawner, state);
     tasks::file_event_processor::spawn(spawner, state, channels.file_event_rx);

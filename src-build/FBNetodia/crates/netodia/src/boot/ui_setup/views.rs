@@ -170,6 +170,8 @@ pub fn install_views(
     app: &AppWindow,
     state: &AppState,
     startup_view_state: Option<&services::view_state::ViewStateData>,
+    startup_page: Option<i32>,
+    opened_files: bool,
 ) -> UiHandles {
     // The persisted nav index and My Library's tab, *before* any `wire_*` runs:
     // every section handle seeds its synchronous `section_active` shadow by
@@ -181,23 +183,22 @@ pub fn install_views(
     //
     // The Favorites *tab* seeds down beside the detail views instead, needing
     // the `favorites_ui` handle; My Library's needs none.
-    if let Some(vs) = startup_view_state {
-        // 4–7 were Albums / Artists / Genres / Playlists — a `views.json`
-        // written by a released build still holds them, and they route nowhere.
-        // 10 was Radio; old sessions land on My Library just like the retired
-        // standalone library sections.
-        let idx = ui::my_library::fold_retired_nav_index(vs.last_nav_index);
-        if (0..=services::view_state::MAX_NAV_INDEX).contains(&idx) {
-            app.global::<Nav>().set_selected_index(idx);
-        }
-        ui::my_library::seed_tab(app, vs.my_library_tab);
-        // The visible library now opens on account playlists; legacy tabs remain drill targets.
-        let library = app.global::<MyLibrary>();
-        library.set_tab_idx(library.get_tab_playlists());
-        let playlists = app.global::<Playlists>();
-        playlists
-            .set_category(vs.music_library_category.clamp(0, playlists.get_category_count() - 1));
-    }
+    let (idx, resume_detail) = services::view_state::startup_route(
+        opened_files,
+        startup_page,
+        startup_view_state.map(|view| view.last_nav_index),
+    );
+    app.global::<Nav>().set_selected_index(idx);
+    let library = app.global::<MyLibrary>();
+    let saved_tab = startup_view_state.filter(|_| resume_detail).map_or(
+        library.get_tab_songs(),
+        |view| view.my_library_tab,
+    );
+    ui::my_library::seed_tab(app, saved_tab);
+    let playlists = app.global::<Playlists>();
+    // Old category/detail data has no verified account. Start this tab on local
+    // content while sign-in restoration runs, without moving focus later.
+    playlists.set_category(playlists.get_local_category());
 
     ui::callbacks::wire_all(app, state);
     // The page's own three callbacks take no view handle, so they wire here
@@ -246,10 +247,18 @@ pub fn install_views(
     // into each slice's `install`, because the history seed below depends on
     // none of them having landed yet. The tabbed pages' tab seeds *did* fold
     // in, their handle being the receiver.
-    ui::albums::seed_detail_from_settings(app, state, &albums_ui);
-    ui::artists::seed_detail_from_settings(app, state, &artists_ui);
-    ui::genres::seed_detail_from_settings(app, state, &genres_ui);
-    ui::playlists::seed_detail_from_settings(app, state, &playlists_ui);
+    if resume_detail && idx == 3 {
+        let tab = library.get_tab_idx();
+        if tab == library.get_tab_albums() {
+            ui::albums::seed_detail_from_settings(app, state, &albums_ui);
+        } else if tab == library.get_tab_artists() {
+            ui::artists::seed_detail_from_settings(app, state, &artists_ui);
+        } else if tab == library.get_tab_genres() {
+            ui::genres::seed_detail_from_settings(app, state, &genres_ui);
+        } else if tab == library.get_tab_playlists() {
+            ui::playlists::seed_detail_from_settings(app, state, &playlists_ui);
+        }
+    }
 
     // Seed the nav-history with the boot view, so Mouse-4 has a target after the
     // first sidebar click — otherwise a boot landing on a section with no

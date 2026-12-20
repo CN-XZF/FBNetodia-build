@@ -4,6 +4,7 @@
 
 pub mod artist_images;
 pub mod diagnostics;
+pub mod playback_profiles;
 pub mod search_history;
 pub mod settings;
 pub mod track_artwork;

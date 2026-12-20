@@ -139,6 +139,10 @@ pub struct SettingsData {
     /// `Some` only when the window closed as the miniplayer.
     pub full_player_geometry: Option<FullPlayerGeometry>,
     pub volume: u32,
+    /// Sidebar route to open every time. None restores the last safe page.
+    pub startup_page: Option<i32>,
+    /// Normal launches restore paused unless this option is enabled.
+    pub resume_playback_on_startup: bool,
     pub corner_radius: u32,
     /// UI zoom relative to the monitor's DPI, in percent.
     pub ui_scale_percent: i32,
@@ -208,6 +212,8 @@ impl Default for SettingsData {
             window_y: 100.0,
             full_player_geometry: None,
             volume: 100,
+            startup_page: None,
+            resume_playback_on_startup: false,
             // Tracks the host desktop so the window outline feels native out of
             // the box; a returning install already has the field written.
             corner_radius: get_os_corner_radius(),

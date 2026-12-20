@@ -23,7 +23,12 @@ impl PlayerState {
         let mut playlist_tracks: Vec<TrackSummary> =
             self.queue.tracks_in_play_order().iter().map(|track| (**track).clone()).collect();
         let current_index = current_index_to_i32(self.queue.current_index);
-        let current_position_ms = self.source.as_ref().map(|_| self.position_ms);
+        let current_position_ms = self.source.as_ref().and_then(|source| {
+            self.queue.get_current()
+                .filter(|queued| queued.id == source.id
+                    && queued.file_path.is_empty() == source.file_path.is_empty())
+                .map(|_| self.position_ms)
+        });
         if let (Some(index), Some(position_ms)) =
             (usize::try_from(current_index).ok(), current_position_ms)
             && let Some(track) = playlist_tracks.get_mut(index)
@@ -56,10 +61,12 @@ pub fn restore_queue(
     state.queue.play_order = (0..len).collect();
     state.queue.original_order = (0..len).collect();
     state.queue.current_index = current_index_from_i32(persistable.current_index);
+    state.queue.version = state.queue.version.wrapping_add(1);
 
     if let Some(track) = state.queue.get_current().cloned() {
         state.duration_ms = u64::try_from(track.duration_ms.max(0)).unwrap_or(0);
-        state.position_ms = u64::try_from(track.last_position.max(0)).unwrap_or(0);
+        state.position_ms =
+            u64::try_from(track.last_position.max(0)).unwrap_or(0).min(state.duration_ms);
         state.source = Some(track);
         state.status = PlaybackStatus::Paused;
     }

@@ -253,6 +253,7 @@ async fn start_local_reserved(
     let track = Arc::new(track);
     let result = switch_to_local(ctx, generation, track.clone(), move |state| {
         state.cloud_stream = None;
+        state.cloud_queue_owner = None;
         state.queue.clear();
         state.queue.add_tracks(vec![track.clone()]);
         state.queue.current_index = Some(0);

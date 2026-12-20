@@ -12,7 +12,7 @@ fn json_err(e: &serde_json::Error) -> AppError {
 #[test]
 fn test_view_state_default() {
     let vs = ViewStateData::default();
-    assert_eq!(vs.last_nav_index, 9);
+    assert_eq!(vs.last_nav_index, OFFLINE_START_PAGE);
     assert!(vs.view_columns.is_empty());
     assert!(vs.view_column_widths.is_empty());
     assert!(vs.view_sort.is_empty());
@@ -31,7 +31,7 @@ fn test_view_state_missing_fields_default() -> Result<(), AppError> {
     // An empty object must deserialize to all-defaults — mirrors a fresh
     // `views.json` or a partial file written by an older client.
     let vs: ViewStateData = serde_json::from_str("{}").map_err(|e| json_err(&e))?;
-    assert_eq!(vs.last_nav_index, 9);
+    assert_eq!(vs.last_nav_index, OFFLINE_START_PAGE);
     assert!(vs.view_sort.is_empty());
     // A missing Settings tab defaults to Services; a missing Browse presentation
     // lands on the list rather than failing the whole file.
@@ -114,4 +114,13 @@ fn the_top_of_the_range_survives_a_views_json_round_trip() -> Result<(), AppErro
     let back: ViewStateData = serde_json::from_str(&json).map_err(|e| json_err(&e))?;
     assert_eq!(back.last_nav_index, MAX_NAV_INDEX);
     Ok(())
+}
+
+#[test]
+fn startup_route_prioritizes_opened_files_then_preferences_then_history() {
+    assert_eq!(startup_route(true, Some(8), Some(9)), (3, false));
+    assert_eq!(startup_route(false, Some(8), Some(9)), (8, false));
+    assert_eq!(startup_route(false, Some(42), Some(9)), (9, true));
+    assert_eq!(startup_route(false, None, Some(6)), (3, true));
+    assert_eq!(startup_route(false, None, Some(-1)), (OFFLINE_START_PAGE, false));
 }

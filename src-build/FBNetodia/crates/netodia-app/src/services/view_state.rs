@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::services::settings::{ColumnWidths, ViewSort};
+use crate::services::playback_profiles::ResumeSource;
 use netodia_core::config::Paths;
 use netodia_core::error::AppResult;
 
@@ -20,6 +21,8 @@ use netodia_core::error::AppResult;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ViewStateData {
+    /// Stable keys include source, verified account, route, and category.
+    pub locations: HashMap<String, SavedLocation>,
     /// Keyed by view-id (`netodia-views`' `ui/track_list_view.rs::view_id`); one map each
     /// covers every list or grid view.
     pub view_columns: HashMap<String, Vec<String>>,
@@ -61,6 +64,7 @@ pub struct ViewStateData {
 impl Default for ViewStateData {
     fn default() -> Self {
         Self {
+            locations: HashMap::new(),
             view_columns: HashMap::new(),
             view_column_widths: HashMap::new(),
             view_sort: HashMap::new(),
@@ -79,9 +83,65 @@ impl Default for ViewStateData {
     }
 }
 
-/// A fresh install opens Settings on its Services tab for `NetEase` QR sign-in.
-fn default_last_nav_index() -> i32 {
-    9
+/// The offline Browse route is available before the flagship home view is wired.
+pub const OFFLINE_START_PAGE: i32 = 1;
+
+const fn default_last_nav_index() -> i32 {
+    OFFLINE_START_PAGE
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(default)]
+pub struct SavedLocation {
+    pub filter: String,
+    pub first_visible: Option<String>,
+    pub focused: Option<String>,
+    pub detail: Option<String>,
+}
+
+fn location_key(source: ResumeSource, route: i32, category: i32) -> Option<String> {
+    match source {
+        ResumeSource::Local => Some(format!("local:{route}:{category}")),
+        ResumeSource::NetEase(id) if id > 0 => Some(format!("netease:{id}:{route}:{category}")),
+        ResumeSource::NetEase(_) | ResumeSource::Unavailable => None,
+    }
+}
+
+pub fn save_location(
+    paths: &Paths,
+    source: ResumeSource,
+    route: i32,
+    category: i32,
+    location: SavedLocation,
+) -> AppResult<()> {
+    let Some(key) = location_key(source, route, category) else { return Ok(()) };
+    mutate_view_state(paths, |view| {
+        view.locations.insert(key, location);
+    })
+}
+
+pub fn load_location(
+    paths: &Paths,
+    source: ResumeSource,
+    route: i32,
+    category: i32,
+) -> AppResult<Option<SavedLocation>> {
+    let Some(key) = location_key(source, route, category) else { return Ok(None) };
+    Ok(read_view_state(paths)?.locations.remove(&key))
+}
+
+pub fn startup_route(opened_files: bool, preference: Option<i32>, last: Option<i32>) -> (i32, bool) {
+    if opened_files {
+        return (3, false);
+    }
+    if let Some(preferred @ (0..=3 | 8 | 9)) = preference {
+        return (preferred, false);
+    }
+    match last {
+        Some(page @ (0..=3 | 8 | 9)) => (page, true),
+        Some(4..=7 | 10) => (3, true),
+        _ => (OFFLINE_START_PAGE, false),
+    }
 }
 
 /// The highest index `nav.slint` routes. Bounds [`ViewStateData::last_nav_index`]

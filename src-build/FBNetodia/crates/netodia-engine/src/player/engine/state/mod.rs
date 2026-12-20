@@ -56,6 +56,8 @@ pub struct PlayerState {
     /// Track currently on the deck, if any.
     pub source: Option<Arc<TrackSummary>>,
     pub cloud_stream: Option<(i64, Option<netodia_core::entities::cloud::Quality>)>,
+    /// Account ID and live session generation that admitted the remote queue.
+    pub cloud_queue_owner: Option<(i64, u64)>,
     pub position_ms: u64,
     pub duration_ms: u64,
     pub volume: u32,
@@ -79,6 +81,7 @@ impl Default for PlayerState {
             status: PlaybackStatus::Stopped,
             source: None,
             cloud_stream: None,
+            cloud_queue_owner: None,
             position_ms: 0,
             duration_ms: 0,
             volume: 100,

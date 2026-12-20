@@ -718,9 +718,26 @@ impl CloudPlayback {
         }
     }
 
-    fn stop_for_logout(&self) {
-        self.queue_generation.fetch_add(1, Ordering::AcqRel);
+    /// Also used before the settings view is installed, when a restore or
+    /// account change invalidates an already seated remote queue.
+    pub fn clear_foreign_queue(&self) {
         let _exec = self.player_state.lock_exec();
+        let status = self.cloud.status();
+        let live = status.account.map(|account| (account.id, status.generation));
+        let owner = lock_state(&self.player_state).cloud_queue_owner;
+        if owner.is_some() && owner != live {
+            self.clear_remote_playback();
+        }
+    }
+
+    fn stop_for_logout(&self) {
+        let _exec = self.player_state.lock_exec();
+        self.clear_remote_playback();
+    }
+
+    /// Caller holds the playback execution lock.
+    fn clear_remote_playback(&self) {
+        self.queue_generation.fetch_add(1, Ordering::AcqRel);
         let cloud_active =
             lock_state(&self.player_state).source.as_ref().is_some_and(|t| t.file_path.is_empty());
         if cloud_active {
@@ -738,6 +755,7 @@ impl CloudPlayback {
                 })
                 .collect();
             state.queue.remove_batch(&indices);
+            state.cloud_queue_owner = None;
             state.cloud_stream = None;
             if cloud_active {
                 state.source = None;
@@ -1092,6 +1110,13 @@ impl CloudPlayback {
             ref queue_update,
         } = request;
         let cancellation = self.cloud.account_tasks_token();
+        let session = self.cloud.status();
+        let owner = session.account.map(|account| (account.id, session.generation));
+        if matches!(queue_update, QueueUpdate::Preserve)
+            && lock_state(&self.player_state).cloud_queue_owner.is_some_and(|known| Some(known) != owner)
+        {
+            return Ok(CloudPlaybackResult { started: false, trial: false });
+        }
         let known_summary = self.queued_cloud_summary(queue_update, song_id);
         let mut cached_ticket = cached_ticket;
         let mut stereo_only = false;
@@ -1107,7 +1132,10 @@ impl CloudPlayback {
 
             // Serialize output negotiation, the deck handoff and publication with local transport.
             let exec = self.player_state.lock_exec();
-            if cancellation.is_cancelled() || !self.engine.is_playback_request_current(generation) {
+            if cancellation.is_cancelled()
+                || self.cloud.status().generation != session.generation
+                || !self.engine.is_playback_request_current(generation)
+            {
                 return Ok(CloudPlaybackResult { started: false, trial: false });
             }
             if resolved.source.channels().get() != 6
@@ -1151,10 +1179,14 @@ impl CloudPlayback {
                 // A cloud queue replaces the prior queue only once its selected stream is ready,
                 // so an unavailable song cannot destroy a working queue.
                 match request.queue_update {
-                    QueueUpdate::Clear => state.queue.clear(),
+                    QueueUpdate::Clear => {
+                        state.queue.clear();
+                        state.cloud_queue_owner = owner;
+                    }
                     QueueUpdate::Preserve => {}
                     QueueUpdate::Replace(plan) => {
                         plan.apply(&mut state.queue, &mut rand::rng());
+                        state.cloud_queue_owner = owner;
                     }
                 }
                 state.cloud_stream = Some((song_id, level));

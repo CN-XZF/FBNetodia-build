@@ -11,15 +11,15 @@ use tokio::runtime::Runtime;
 
 const SKIPPED: &str = "legacy-import-skipped-v1";
 
-pub fn prepare(paths: Paths, runtime: &Runtime, owns_instance: bool) -> AppResult<Paths> {
+pub fn prepare(paths: Paths, runtime: &Runtime, owns_instance: bool) -> AppResult<Option<Paths>> {
     if paths.data_dir.join(IMPORTED_PROFILE).try_exists()? {
-        return Ok(paths.with_imported_library());
+        return Ok(Some(paths.with_imported_library()));
     }
     if !is_fresh(&paths)? {
-        return Ok(paths);
+        return Ok(Some(paths));
     }
     let Some(source) = legacy_roots().find(|root| root.join("netodia.db").is_file()) else {
-        return Ok(paths);
+        return Ok(Some(paths));
     };
     if !owns_instance {
         return Err(AppError::Settings("Could not reserve the new profile for import".into()));
@@ -27,41 +27,55 @@ pub fn prepare(paths: Paths, runtime: &Runtime, owns_instance: bool) -> AppResul
     let chinese = SettingsData::default().locale == "zh_CN";
     let choose = if chinese {
         format!(
-            "检测到旧版资料：{}\n\n是否导入本地音乐、歌单和兼容设置？网易云音乐需要重新登录。选择「否」可全新开始。",
+            "检测到旧版资料：{}\n\n是否导入本地音乐、歌单和兼容设置？网易云音乐需要重新登录。选择「否」可全新开始，选择「取消」可稍后决定。",
             source.display()
         )
     } else {
         format!(
-            "Found an older library at {}.\n\nImport local music, playlists and compatible settings? Sign in to NetEase Cloud Music again. Choose No to start fresh.",
+            "Found an older library at {}.\n\nImport local music, playlists and compatible settings? Sign in to NetEase Cloud Music again. Choose No to start fresh or Cancel to decide later.",
             source.display()
         )
     };
-    if !confirm(&choose, MessageLevel::Info) {
-        mark_skipped(&paths)?;
-        return Ok(paths);
+    match choose_import(&choose, MessageLevel::Info) {
+        MessageDialogResult::Yes => {}
+        MessageDialogResult::No => {
+            mark_skipped(&paths)?;
+            return Ok(Some(paths));
+        }
+        _ => return Ok(None),
     }
 
     loop {
         match stage_and_activate(&paths, &source, runtime, chinese) {
-            Ok(true) => return Ok(paths.with_imported_library()),
-            Ok(false) => {
-                mark_skipped(&paths)?;
-                return Ok(paths);
-            }
+            Ok(true) => return Ok(Some(paths.with_imported_library())),
+            Ok(false) => return Ok(None),
             Err(error) => {
                 log::warn!("Legacy library import failed: {error}");
                 let retry = if chinese {
-                    "未能导入旧版资料。请检查旧版资料是否可读，或关闭旧版后重试。选择「否」可全新开始。"
+                    "未能导入旧版资料。请检查旧版资料是否可读，或关闭旧版后重试。选择「否」可全新开始，选择「取消」可稍后重试。"
                 } else {
-                    "The library could not be imported. Check that the old library is readable, or close the old player and retry. Choose No to start fresh."
+                    "The library could not be imported. Check that the old library is readable, or close the old player and retry. Choose No to start fresh or Cancel to try later."
                 };
-                if !confirm(retry, MessageLevel::Warning) {
-                    mark_skipped(&paths)?;
-                    return Ok(paths);
+                match choose_import(retry, MessageLevel::Warning) {
+                    MessageDialogResult::Yes => {}
+                    MessageDialogResult::No => {
+                        mark_skipped(&paths)?;
+                        return Ok(Some(paths));
+                    }
+                    _ => return Ok(None),
                 }
             }
         }
     }
+}
+
+fn choose_import(text: &str, level: MessageLevel) -> MessageDialogResult {
+    MessageDialog::new()
+        .set_title("Feng Bro Music")
+        .set_level(level)
+        .set_description(text)
+        .set_buttons(MessageButtons::YesNoCancel)
+        .show()
 }
 
 fn is_fresh(paths: &Paths) -> AppResult<bool> {
