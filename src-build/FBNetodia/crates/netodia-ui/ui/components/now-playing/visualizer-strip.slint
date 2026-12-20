@@ -38,10 +38,10 @@ export component VisualizerStrip inherits Rectangle {
     // **`running` is deliberately not just `is_playing`**: a pause stops the tap but leaves the
     // last window of samples in the ring, so freezing the Timer would strand the drawing on a stale
     // shape. The tick fires past the pause, feeding the analyzers silence, until Rust reports
-    // everything settled. An off-screen window leaves through `window-shown` the same way.
+    // everything settled. Hidden windows suspend drawing immediately.
     Timer {
         interval: Visualizer.dormant ? 500ms : 33ms;
-        running: (Player.vm.is_playing && Visualizer.window-shown) || !Visualizer.idle;
+        running: Visualizer.window-shown && (Player.vm.is_playing || !Visualizer.idle);
         triggered() => {
             root.tick();
         }

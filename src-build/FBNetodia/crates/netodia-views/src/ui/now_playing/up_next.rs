@@ -48,8 +48,14 @@ pub(super) fn spawn_up_next_subscriber(
             // change always rebuilds, the base index shifting, and restarts the slide.
             let new_ids = upcoming_id_slice(&qvm);
             let current_id = current_track_id(&qvm);
-            let track_changed = current_id != np_state.last_current_id.get();
-            let ids_changed = *np_state.rendered_ids.borrow() != new_ids;
+            let track_changed = current_id != np_state.last_current_id.get()
+                || qvm.queue_index != np_state.last_queue_index.get();
+            let ids_changed = *np_state.rendered_ids.borrow() != new_ids
+                || np_state
+                    .latest_qvm
+                    .borrow()
+                    .as_ref()
+                    .is_none_or(|old| visible_entries_changed(old, &qvm));
             // Before the rebuild overwrites them: needed only on a track change, to
             // look up the row that fell off the bottom for the outgoing overlay.
             let old_rendered_ids: Vec<i64> =
@@ -83,7 +89,11 @@ pub(super) fn spawn_up_next_subscriber(
                     np.set_outgoing_visible(false);
                 }
                 np.set_slide_direction(kind.direction());
-                np.set_slide_phase(0);
+                np.set_slide_phase(if ui.global::<netodia_ui::Theme>().get_static_backdrop() {
+                    np.get_slide_frames()
+                } else {
+                    0
+                });
             }
             *np_state.latest_qvm.borrow_mut() = Some(qvm);
         }
@@ -230,6 +240,16 @@ pub(super) fn upcoming_indices(qvm: &QueueViewModel) -> (Vec<usize>, usize) {
         (base..len.min(base + UP_NEXT_N)).collect()
     };
     (indices, base)
+}
+
+/// A repeated numeric ID can name a different source or a new occurrence.
+/// Only inspect visible slots. Length also determines the click modulus.
+fn visible_entries_changed(old: &QueueViewModel, new: &QueueViewModel) -> bool {
+    if old.queue_tracks.len() != new.queue_tracks.len() || old.queue_index != new.queue_index {
+        return true;
+    }
+    let (indices, _) = upcoming_indices(new);
+    indices.into_iter().any(|i| !std::sync::Arc::ptr_eq(&old.queue_tracks[i], &new.queue_tracks[i]))
 }
 
 /// The track ids the list *would* render for `qvm` — the cheap pre-check the subscriber

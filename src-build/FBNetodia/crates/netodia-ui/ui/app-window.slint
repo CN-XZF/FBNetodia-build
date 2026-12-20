@@ -242,7 +242,11 @@ export component AppWindow inherits Window {
     // A single reversible timeline. The panel holds its sheet and artwork until
     // the return flight lands, even when the user changes direction mid-flight.
     private property <float> detail-phase: Nav.now-playing-open ? 1.0 : 0.0;
-    animate detail-phase { duration: Theme.dur-spatial; easing: cubic-bezier(0.32, 0, 0.18, 1); }
+    animate detail-phase {
+        duration: !Visualizer.window-shown ? 0ms : Theme.lightweight ? 120ms
+            : Nav.now-playing-open ? 320ms : 230ms;
+        easing: cubic-bezier(0.32, 0, 0.18, 1);
+    }
     private property <bool> detail-mounted: !mini-switch.render-active
         && (Nav.now-playing-open || root.detail-phase > 0.0);
     private property <bool> flying: !Theme.lightweight && root.detail-phase > 0.0 && root.detail-phase < 1.0;
@@ -275,7 +279,8 @@ export component AppWindow inherits Window {
         triggered => { Theme.measure-motion(); }
     }
 
-    property <bool> watched-viz-active: Nav.now-playing-open && Visualizer.enabled;
+    property <bool> watched-viz-active: root.detail-mounted && Visualizer.window-shown
+        && Visualizer.enabled && !Theme.lightweight;
     changed watched-viz-active => {
         Visualizer.set-active(self.watched-viz-active);
     }

@@ -119,7 +119,12 @@ def check_now_playing():
     assert "Visualizer.window-shown" in field and "!Theme.static-backdrop" in field
     assert "lightweight || root.motion-tier >= 3" in read(UI / "theme.slint")
     assert panel.count("Timer {") == panel.count("running: Visualizer.window-shown") >= 2
-    assert "running: Visualizer.window-shown" in read(parts / "up-next-list.slint")
+    assert "running: Visualizer.window-shown && !Theme.static-backdrop" in read(parts / "up-next-list.slint")
+    strip = read(parts / "visualizer-strip.slint")
+    assert "running: Visualizer.window-shown && (Player.vm.is_playing || !Visualizer.idle)" in strip
+    assert "Nav.now-playing-open ? 320ms : 230ms" in window
+    assert "if Visualizer.enabled && !Theme.lightweight" in view
+    assert "up-next-list := ListView" in read(parts / "up-next-list.slint")
     assert "StyledText {" in panel and "Lyrics.word-active" in panel
 
     views = CRATES / "netodia-views/src/ui"

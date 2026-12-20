@@ -101,7 +101,7 @@ export component NowPlayingView inherits Rectangle {
         // The underlying view stays alive for a continuous return, but receives no pointer input.
         TouchArea { width: 100%; height: 100%; }
         NpBackdropStack {
-            flow-enabled: true;
+            flow-enabled: Nav.now-playing-open && root.phase >= 1.0;
             x: 0;
             y: 0;
             width: 100%;
@@ -296,7 +296,7 @@ export component NowPlayingView inherits Rectangle {
                             // The base under the whole cover → title → chips group. Wrapped in a
                             // centring layout, a fixed-width child not centring in a wider column;
                             // both dimensions come off the view root above.
-                            if Visualizer.enabled: HorizontalLayout {
+                            if Visualizer.enabled && !Theme.lightweight: HorizontalLayout {
                                 alignment: center;
                                 // Well below the column's shared spacing, so it reads as the base of
                                 // the group rather than one more line of metadata. **The column is
