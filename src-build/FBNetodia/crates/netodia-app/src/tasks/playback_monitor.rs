@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::services::playback_profiles;
 use crate::state::AppState;
 use crate::tasks::TaskSpawner;
-use crate::services::playback_profiles;
 use netodia_core::error::describe;
 use netodia_engine::player::engine::handlers::{
     PlaybackMonitorContext, PlaybackSnapshot, SnapshotSink, spawn_playback_monitor,
@@ -38,6 +38,8 @@ pub fn spawn(spawner: &TaskSpawner, state: &AppState) {
     );
 
     let mut player = state.sinks.view_model.subscribe();
+    let mut was_temporary =
+        netodia_engine::player::engine::state::lock_state(&state.player_state).temporary.is_some();
     let state = state.clone();
     spawner.spawn_cancellable(move |shutdown| async move {
         let mut paused = false;
@@ -46,11 +48,16 @@ pub fn spawn(spawner: &TaskSpawner, state: &AppState) {
                 () = shutdown.cancelled() => break,
                 event = player.changed() => if event.is_err() { break },
             }
-            let now_paused = player.borrow_and_update().as_ref().is_some_and(|vm| vm.status == "paused");
-            if now_paused && !paused {
+            let now_paused =
+                player.borrow_and_update().as_ref().is_some_and(|vm| vm.status == "paused");
+            let temporary = netodia_engine::player::engine::state::lock_state(&state.player_state)
+                .temporary
+                .is_some();
+            if (now_paused && !paused) || was_temporary != temporary {
                 save_profile(state.clone()).await;
             }
             paused = now_paused;
+            was_temporary = temporary;
         }
     });
     log::info!("Playback monitor started");

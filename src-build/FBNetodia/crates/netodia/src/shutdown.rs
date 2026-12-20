@@ -28,7 +28,8 @@ pub fn save_state_on_exit(app: &AppWindow, state: &AppState, runtime: &tokio::ru
     }
     let (track_data, volume, is_muted) = {
         let s = lock_state(&state.player_state);
-        let td = s.current_track().filter(|t| !t.file_path.is_empty()).map(|t| (t.id, s.position_ms));
+        let td =
+            s.current_track().filter(|t| !t.file_path.is_empty()).map(|t| (t.id, s.position_ms));
         (td, s.volume, s.is_muted)
     };
 

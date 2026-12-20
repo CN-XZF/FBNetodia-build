@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::services::playback_profiles::{self, ProfilePlayback, ResumeSource};
+use crate::services::playback_profiles::{self, ProfilePlayback, ResumeSource, TemporaryTrack};
 use crate::services::settings::{mutate_settings, read_settings};
 use crate::state::{AppState, PlaybackContext};
 use netodia_artwork::media::image::artwork::CoverCache;
@@ -12,13 +12,14 @@ use netodia_engine::player::engine::actions::emit_and_execute;
 use netodia_engine::player::engine::event_sink::PlayerSinks;
 use netodia_engine::player::engine::queue::current_index_to_i32;
 use netodia_engine::player::engine::state::{
-    MAX_VOLUME, PlayerAction, PlayerState, PlayerStateHandle, lock_state, play_track_inner, restore_queue,
-    with_state_emit,
+    MAX_VOLUME, PlayerAction, PlayerState, PlayerStateHandle, lock_state, play_track_inner,
+    restore_queue, with_state_emit,
 };
 use netodia_engine::player::engine::types::{PersistableQueue, PersistedPlayback, RepeatMode};
 use netodia_store::database::{DbPool, queries};
 
 use super::import::{ImportFilesResult, import_and_summarize};
+use super::playback::ResumeAudio;
 use super::playback::player_play_tracks;
 
 /// Order a freshly-imported batch the way the rest of the app orders a list.
@@ -188,6 +189,9 @@ pub fn queue_skip_to_index(state: &AppState, index: usize) -> Result<(), AppErro
     log::debug!("queue: skip to index {index}");
     emit_and_execute(&*state.engine, &state.player_state, &state.sinks, |s| {
         let track = s.queue.skip_to_index(index).cloned();
+        if track.is_some() {
+            s.temporary = None;
+        }
         match track {
             Some(t) => play_track_inner(s, t, None),
             None => vec![],
@@ -364,7 +368,8 @@ fn load_persisted_playback(paths: &Paths) -> Option<PersistedPlayback> {
 pub async fn restore_persisted_playback(state: &AppState) -> AppResult<()> {
     let source = playback_profiles::startup_source(&state.paths);
     let load_local = !matches!(source, ResumeSource::NetEase(_));
-    let profile = load_local.then(|| playback_profiles::read(&state.paths, ResumeSource::Local)).flatten();
+    let profile =
+        load_local.then(|| playback_profiles::read(&state.paths, ResumeSource::Local)).flatten();
     let persisted = if load_local {
         profile.as_ref().map(|profile| profile.playback.clone()).or_else(|| {
             // A legacy queue does not carry authenticated ownership for its cloud rows.
@@ -376,9 +381,14 @@ pub async fn restore_persisted_playback(state: &AppState) -> AppResult<()> {
         None
     };
     let plan = plan_restore(&state.db, &state.paths, persisted).await?;
+    let temporary = resolve_temporary(state, source, None).await?;
     emit_and_execute(&*state.engine, &state.player_state, &state.sinks, |s| {
         apply_profile_audio(s, profile.as_ref());
-        apply_restore(s, plan)
+        let actions = apply_restore(s, plan);
+        if let Some(temporary) = temporary {
+            seat_temporary(s, temporary, None);
+        }
+        actions
     });
     Ok(())
 }
@@ -386,12 +396,26 @@ pub async fn restore_persisted_playback(state: &AppState) -> AppResult<()> {
 pub async fn restore_verified_cloud_queue(state: &AppState, selection: u64) -> AppResult<bool> {
     let session = state.cloud.status();
     let Some(account) = session.account else { return Ok(false) };
-    let source = ResumeSource::NetEase(account.id);
-    if playback_profiles::startup_source(&state.paths) != source {
+    let source = playback_profiles::startup_source(&state.paths);
+    let cloud_origin = source == ResumeSource::NetEase(account.id);
+    let local_origin_with_cloud_one_off = source == ResumeSource::Local
+        && playback_profiles::temporary_account(&state.paths) == Some(account.id);
+    if !cloud_origin && !local_origin_with_cloud_one_off {
         return Ok(false);
     }
-    let Some(profile) = playback_profiles::read(&state.paths, source) else { return Ok(false) };
-    let plan = plan_restore(&state.db, &state.paths, Some(profile.playback.clone())).await?;
+    let temporary = resolve_temporary(state, source, Some(account.id)).await?;
+    let resume = if cloud_origin {
+        let Some(profile) = playback_profiles::read(&state.paths, source) else {
+            return Ok(false);
+        };
+        let plan = plan_restore(&state.db, &state.paths, Some(profile.playback.clone())).await?;
+        Some((profile, plan))
+    } else {
+        if temporary.is_none() {
+            return Ok(false);
+        }
+        None
+    };
     let _exec = state.player_state.lock_exec();
     let live = state.cloud.status();
     if !state.engine.is_playback_request_current(selection)
@@ -401,12 +425,53 @@ pub async fn restore_verified_cloud_queue(state: &AppState, selection: u64) -> A
         return Ok(false);
     }
     let restored = with_state_emit(&state.player_state, &state.sinks, |player| {
-        player.cloud_queue_owner = Some((account.id, session.generation));
-        apply_profile_audio(player, Some(&profile));
-        drop(apply_restore(player, plan));
+        let owner = Some((account.id, session.generation));
+        if let Some((profile, plan)) = resume {
+            player.cloud_queue_owner = owner;
+            apply_profile_audio(player, Some(&profile));
+            drop(apply_restore(player, plan));
+        }
+        if let Some(temporary) = temporary {
+            seat_temporary(player, temporary, owner);
+        }
         player.current_track().is_some()
     });
     Ok(restored)
+}
+
+async fn resolve_temporary(
+    state: &AppState,
+    source: ResumeSource,
+    account: Option<i64>,
+) -> AppResult<Option<TemporaryTrack>> {
+    let Some(mut saved) = playback_profiles::read_temporary(&state.paths, source, account) else {
+        return Ok(None);
+    };
+    if !saved.track.file_path.is_empty() {
+        let rows = queries::track::get_track_summaries_by_ids(&state.db, &[saved.track.id]).await?;
+        let Some(track) = rows.into_iter().next().filter(|track| !track.file_path.is_empty())
+        else {
+            return Ok(None);
+        };
+        saved.track = track;
+    }
+    Ok(Some(saved))
+}
+
+fn seat_temporary(player: &mut PlayerState, saved: TemporaryTrack, owner: Option<(i64, u64)>) {
+    if player.queue.get_current().is_none() {
+        return;
+    }
+    let online = saved.track.file_path.is_empty();
+    player.mark_temporary(if online { owner } else { None });
+    player.duration_ms = u64::try_from(saved.track.duration_ms).unwrap_or_default();
+    player.position_ms = saved.position_ms.min(player.duration_ms);
+    player.source = Some(Arc::new(saved.track));
+    player.cloud_stream = None;
+    player.status = netodia_engine::player::engine::types::PlaybackStatus::Paused;
+    player.volume = saved.volume.min(MAX_VOLUME);
+    player.pre_mute_volume = player.volume;
+    player.is_muted = saved.muted;
 }
 
 fn apply_profile_audio(player: &mut PlayerState, profile: Option<&ProfilePlayback>) {
@@ -415,6 +480,39 @@ fn apply_profile_audio(player: &mut PlayerState, profile: Option<&ProfilePlaybac
         player.is_muted = profile.muted;
         player.pre_mute_volume = player.volume;
     }
+}
+
+pub(crate) struct SavedQueue {
+    pub tracks: Vec<Arc<TrackSummary>>,
+    pub index: usize,
+    pub audio: ResumeAudio,
+}
+
+/// Resolve just the requested scope. Authorization for a remote queue is
+/// rechecked immediately before its prepared audio is installed.
+pub(crate) async fn load_saved_queue(
+    state: &AppState,
+    source: ResumeSource,
+) -> AppResult<Option<SavedQueue>> {
+    let Some(profile) = playback_profiles::read(&state.paths, source) else { return Ok(None) };
+    let (persisted, tracks) = resolve_persisted_playlist(&state.db, Some(profile.playback)).await?;
+    let index = persisted
+        .as_ref()
+        .and_then(|queue| usize::try_from(queue.queue.current_index).ok())
+        .unwrap_or(0);
+    let Some(track) = tracks.get(index) else { return Ok(None) };
+    let duration_ms = u64::try_from(track.duration_ms).unwrap_or_default();
+    let position_ms =
+        u64::try_from(track.last_position).unwrap_or_default().min(duration_ms.saturating_sub(500));
+    Ok(Some(SavedQueue {
+        tracks,
+        index,
+        audio: ResumeAudio {
+            position_ms,
+            volume: profile.volume.min(MAX_VOLUME),
+            muted: profile.muted,
+        },
+    }))
 }
 
 /// Everything a restart puts back, resolved before anything touches `PlayerState`.

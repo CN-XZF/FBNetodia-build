@@ -105,7 +105,8 @@ fn main() -> AppResult<()> {
         library::settings::get_view_state(&state.paths).ok();
 
     let opened_files = !startup_files.is_empty();
-    let resume = startup_settings.as_ref().is_some_and(|settings| settings.resume_playback_on_startup);
+    let resume =
+        startup_settings.as_ref().is_some_and(|settings| settings.resume_playback_on_startup);
     let restore_on_login = (!opened_files).then(|| (state.engine.reserve_selection(), resume));
     boot::tasks::restore_persisted_playback(&runtime, &state);
     boot::tasks::spawn_background_tasks(&spawner, &state, channels, restore_on_login);
@@ -114,6 +115,7 @@ fn main() -> AppResult<()> {
     } else if let Some((selection, true)) = restore_on_login
         && services::playback_profiles::startup_source(&state.paths)
             == services::playback_profiles::ResumeSource::Local
+        && services::playback_profiles::temporary_account(&state.paths).is_none()
     {
         library::playback::resume_startup(&state.playback_ctx(), selection);
     }

@@ -117,13 +117,16 @@ impl PlayerState {
         let was_paused = self.status == PlaybackStatus::Paused;
 
         if let Some(track) = self.current_track()
+            && !track.file_path.is_empty()
             && self.duration_ms > 0
             && self.position_ms < self.duration_ms / 2
         {
             actions.push(PlayerAction::UpdateSkipCount(track.id));
         }
 
-        if let Some(track) = self.queue.advance_skip().cloned() {
+        if self.temporary.is_some() {
+            actions.extend(self.finish_temporary(true, was_paused));
+        } else if let Some(track) = self.queue.advance_skip().cloned() {
             actions.extend(play_track_inner(self, track, None));
             self.restore_paused(was_paused, &mut actions);
         } else {
@@ -150,6 +153,9 @@ impl PlayerState {
     /// Step back in the queue regardless of the current playback position.
     pub fn build_previous_actions(&mut self) -> Vec<PlayerAction> {
         let was_paused = self.status == PlaybackStatus::Paused;
+        if self.temporary.is_some() {
+            return self.finish_temporary(false, was_paused);
+        }
 
         if let Some(track) = self.queue.previous().cloned() {
             let mut actions = play_track_inner(self, track, None);
@@ -186,7 +192,7 @@ impl PlayerState {
     pub fn build_end_of_stream_actions(&mut self) -> Vec<PlayerAction> {
         let mut actions = Vec::with_capacity(4);
 
-        if let Some(track) = self.current_track() {
+        if let Some(track) = self.current_track().filter(|track| !track.file_path.is_empty()) {
             actions.push(PlayerAction::UpdatePlayCount(track.id));
         }
 
@@ -196,13 +202,50 @@ impl PlayerState {
             return actions;
         }
 
-        if let Some(track) = self.queue.advance().cloned() {
+        if self.temporary.is_some() {
+            actions.extend(self.finish_temporary(true, false));
+        } else if let Some(track) = self.queue.advance().cloned() {
             actions.extend(play_track_inner(self, track, None));
         } else {
             actions.extend(stop_end_of_queue(self));
         }
 
         actions
+    }
+
+    fn finish_temporary(&mut self, advance: bool, was_paused: bool) -> Vec<PlayerAction> {
+        self.cloud_stream = None;
+        if let Some(temporary) = self.temporary.take() {
+            let anchored = temporary
+                .anchor
+                .as_ref()
+                .zip(self.queue.get_current())
+                .is_some_and(|(anchor, current)| Arc::ptr_eq(anchor, current));
+            let (track, position) = match (anchored, advance) {
+                (true, true) => (self.queue.advance_skip().cloned(), None),
+                (true, false) => (temporary.anchor, Some(temporary.origin_position_ms)),
+                (false, true) => {
+                    let candidates: std::collections::HashSet<_> =
+                        temporary.successors.iter().map(Arc::as_ptr).collect();
+                    let index = self.queue.play_order.iter().position(|i| {
+                        self.queue
+                            .tracks
+                            .get(*i)
+                            .is_some_and(|track| candidates.contains(&Arc::as_ptr(track)))
+                    });
+                    (index.and_then(|index| self.queue.skip_to_index(index)).cloned(), None)
+                }
+                (false, false) => (None, None),
+            };
+            if let Some(track) = track {
+                let mut actions = play_track_inner(self, track, position);
+                self.restore_paused(was_paused, &mut actions);
+                return actions;
+            }
+        }
+        self.source = None;
+        self.duration_ms = 0;
+        stop_end_of_queue(self)
     }
 
     /// Build actions when the playback monitor decides the current track should
@@ -242,6 +285,7 @@ impl PlayerState {
             return actions;
         };
         if self.status != PlaybackStatus::Playing
+            || self.temporary.is_some()
             || Some(outgoing_id) != decision.track_id
             || self.position_ms != decision.position_ms
         {

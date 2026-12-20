@@ -44,7 +44,8 @@ pub fn install_ui(
     opened_files: bool,
     file_open_listener: Option<platform::single_instance::Listener>,
 ) -> AppResult<()> {
-    let (views, notifications) = install_shell(app, state, spawner, settings, view_state, opened_files)?;
+    let (views, notifications) =
+        install_shell(app, state, spawner, settings, view_state, opened_files)?;
     install_player_surfaces(app, state, &views)?;
     seed_and_fetch(app, state, &views, view_state);
     install_notices(app, state, &views, &notifications)?;
@@ -69,7 +70,8 @@ fn install_shell(
     if apply_backdrop_style(app, settings) {
         install_backdrop_dither(app);
     }
-    let views = install_views(app, state, view_state, settings.and_then(|s| s.startup_page), opened_files);
+    let views =
+        install_views(app, state, view_state, settings.and_then(|s| s.startup_page), opened_files);
     let notifications = install_library_settings_and_friends(app, state)?;
 
     // These three wire here rather than inside their slices because their

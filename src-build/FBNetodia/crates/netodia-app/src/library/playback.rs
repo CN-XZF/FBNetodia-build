@@ -103,6 +103,7 @@ pub async fn player_play_tracks_reserved(
     let seat = move |s: &mut PlayerState| {
         s.cloud_stream = None;
         s.cloud_queue_owner = None;
+        s.temporary = None;
         s.queue.clear();
         if let Some(shuffle) = shuffle {
             s.queue.shuffle_enabled = shuffle;
@@ -121,7 +122,7 @@ pub async fn player_play_tracks_reserved(
         }
     };
     if switching {
-        return switch_to_local(ctx, request, first, seat).await.map(|_| ());
+        return switch_to_local(ctx, request, first, None, seat).await.map(|_| ());
     }
     netodia_engine::player::engine::actions::emit_and_execute_reserved(
         &ctx.engine,
@@ -133,30 +134,59 @@ pub async fn player_play_tracks_reserved(
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct ResumeAudio {
+    pub position_ms: u64,
+    pub volume: u32,
+    pub muted: bool,
+}
+
 /// Keep the current queue intact until the local file has opened and buffered.
 /// Returns whether the engine accepted the request.
 pub(crate) async fn switch_to_local(
     ctx: &PlaybackContext,
     request: u64,
     track: Arc<TrackSummary>,
+    resume: Option<&ResumeAudio>,
     seat: impl FnOnce(&mut PlayerState) -> Vec<PlayerAction>,
 ) -> Result<bool, AppError> {
+    use netodia_audio::player::source::audio::AudioSource;
     use netodia_audio::player::source::buffered::BufferedAudioSource;
     use netodia_audio::player::source::file_decode::FileDecoder;
 
     let path = std::path::PathBuf::from(&track.file_path);
+    let start = resume.map(|saved| Duration::from_millis(saved.position_ms));
     let source = tokio::task::spawn_blocking(move || {
-        BufferedAudioSource::from_positioned(FileDecoder::open(&path)?)
+        let mut decoder = FileDecoder::open(&path)?;
+        if let Some(position) = start.filter(|position| !position.is_zero()) {
+            decoder.try_seek(position).map_err(|_| AppError::Player("无法定位本地音频".into()))?;
+        }
+        BufferedAudioSource::from_positioned(decoder)
     })
     .await
     .map_err(|_| AppError::Queue("无法准备本地音频".into()))??;
     let _exec = ctx.player_state.lock_exec();
     let (volume, speed) = {
         let state = lock_state(&ctx.player_state);
-        (state.effective_volume(), state.playback_speed)
+        let volume = resume.map_or_else(
+            || state.effective_volume(),
+            |saved| {
+                netodia_engine::player::engine::state::volume_to_amplitude(
+                    saved.volume,
+                    saved.muted,
+                )
+            },
+        );
+        (volume, state.playback_speed)
     };
-    let started =
-        ctx.engine.play_prepared_source(request, source, volume, speed, None, track.as_ref().into());
+    let started = ctx.engine.play_prepared_source(
+        request,
+        source,
+        volume,
+        speed,
+        start,
+        track.as_ref().into(),
+    );
     if started {
         // The prepared decoder is already on deck. Only publish state here.
         drop(with_state_emit(&ctx.player_state, &ctx.sinks, seat));

@@ -38,12 +38,19 @@ pub fn spawn_background_tasks(
             match startup.cloud.restore_session().await {
                 Ok(true) => {
                     if let Some((selection, resume)) = restore_on_login {
-                        match library::queue::restore_verified_cloud_queue(&startup, selection).await {
+                        match library::queue::restore_verified_cloud_queue(&startup, selection)
+                            .await
+                        {
                             Ok(true) if resume => {
-                                library::playback::resume_startup(&startup.playback_ctx(), selection);
+                                library::playback::resume_startup(
+                                    &startup.playback_ctx(),
+                                    selection,
+                                );
                             }
                             Ok(_) => {}
-                            Err(error) => log::warn!("Restore account playback: {}", describe(&error)),
+                            Err(error) => {
+                                log::warn!("Restore account playback: {}", describe(&error))
+                            }
                         }
                     }
                     return;

@@ -25,6 +25,7 @@ use netodia_playback::player::playback::replaygain::TrackReplayGain;
 use parking_lot::RwLock;
 
 use crate::cloud::{CloudService, QrStatus, SessionStatus};
+use crate::library::{playback::ResumeAudio, queue::SavedQueue};
 use tokio::sync::watch;
 
 /// A row activation keeps the transport preference; an explicit order choice replaces it.
@@ -50,6 +51,8 @@ struct CloudQueuePlan {
     tracks: Vec<Arc<TrackSummary>>,
     start_index: usize,
     shuffle: CloudQueueShuffle,
+    session_generation: u64,
+    audio: Option<ResumeAudio>,
 }
 
 impl CloudQueuePlan {
@@ -58,7 +61,10 @@ impl CloudQueuePlan {
         queue.clear();
         queue.add_tracks(self.tracks);
         let _ = queue.skip_to_index(self.start_index);
-        if shuffle {
+        if self.audio.is_some() {
+            // A saved queue already stores the actual playback order.
+            queue.shuffle_enabled = shuffle;
+        } else if shuffle {
             queue.shuffle_play_order_in_place(rng, true);
         } else {
             queue.unshuffle();
@@ -70,6 +76,7 @@ enum QueueUpdate {
     Clear,
     Preserve,
     Replace(CloudQueuePlan),
+    Temporary(u64),
 }
 
 struct ReservedPlayback {
@@ -405,7 +412,7 @@ impl CloudPlayback {
             (state.effective_volume(), state.playback_speed)
         };
         self.start_cloud_queue(
-            playback_generation,
+            (playback_generation, self.cloud.status().generation),
             tracks,
             selected_id,
             CloudQueueShuffle::Ordered,
@@ -491,10 +498,45 @@ impl CloudPlayback {
         volume: f64,
         speed: f64,
     ) -> AppResult<CloudPlaybackResult> {
+        self.play_queue_with_session(
+            (generation, self.cloud.status().generation),
+            song_ids,
+            selected_song_id,
+            shuffle,
+            (volume, speed),
+        )
+        .await
+    }
+
+    pub(crate) async fn play_flagship_group(
+        &self,
+        reservation: (u64, u64),
+        song_ids: &[i64],
+        selected_song_id: i64,
+    ) -> AppResult<CloudPlaybackResult> {
+        let transport = {
+            let state = lock_state(&self.player_state);
+            (state.effective_volume(), state.playback_speed)
+        };
+        self.play_queue_with_session(reservation, song_ids, selected_song_id, false, transport)
+            .await
+    }
+
+    async fn play_queue_with_session(
+        &self,
+        reservation: (u64, u64),
+        song_ids: &[i64],
+        selected_song_id: i64,
+        shuffle: bool,
+        (volume, speed): (f64, f64),
+    ) -> AppResult<CloudPlaybackResult> {
+        let (generation, session_generation) = reservation;
         if song_ids.is_empty() {
             return Err(AppError::Queue("云端播放列表没有歌曲".to_owned()));
         }
-        if !self.engine.is_playback_request_current(generation) {
+        if !self.engine.is_playback_request_current(generation)
+            || self.cloud.status().generation != session_generation
+        {
             return Ok(CloudPlaybackResult { started: false, trial: false });
         }
         let songs = self.cloud.songs(song_ids).await?;
@@ -518,7 +560,7 @@ impl CloudPlayback {
             .collect();
         let shuffle =
             if shuffle { CloudQueueShuffle::Shuffle } else { CloudQueueShuffle::Preserve };
-        self.start_cloud_queue(generation, tracks, selected_song_id, shuffle, volume, speed).await
+        self.start_cloud_queue(reservation, tracks, selected_song_id, shuffle, volume, speed).await
     }
 
     /// [`Self::play_queue_reserved`] for a caller that already holds the track list. The playlist detail
@@ -541,20 +583,29 @@ impl CloudPlayback {
             return Ok(CloudPlaybackResult { started: false, trial: false });
         }
         let tracks: Vec<Arc<TrackSummary>> = tracks.into_iter().map(Arc::new).collect();
-        self.start_cloud_queue(generation, tracks, selected_song_id, shuffle, volume, speed).await
+        self.start_cloud_queue(
+            (generation, self.cloud.status().generation),
+            tracks,
+            selected_song_id,
+            shuffle,
+            volume,
+            speed,
+        )
+        .await
     }
 
     /// Seat the queue and start `selected_song_id`, walking the candidates a repeat or shuffle
     /// preference allows until one of them actually starts.
     async fn start_cloud_queue(
         &self,
-        generation: u64,
+        reservation: (u64, u64),
         tracks: Vec<Arc<TrackSummary>>,
         selected_song_id: i64,
         shuffle: CloudQueueShuffle,
         volume: f64,
         speed: f64,
     ) -> AppResult<CloudPlaybackResult> {
+        let (generation, session_generation) = reservation;
         let start_index = tracks
             .iter()
             .position(|track| track.id == selected_song_id)
@@ -595,6 +646,8 @@ impl CloudPlayback {
                         tracks: tracks.clone(),
                         start_index: candidate,
                         shuffle,
+                        session_generation,
+                        audio: None,
                     }),
                 })
                 .await
@@ -724,8 +777,14 @@ impl CloudPlayback {
         let _exec = self.player_state.lock_exec();
         let status = self.cloud.status();
         let live = status.account.map(|account| (account.id, status.generation));
-        let owner = lock_state(&self.player_state).cloud_queue_owner;
-        if owner.is_some() && owner != live {
+        let foreign = {
+            let state = lock_state(&self.player_state);
+            [state.cloud_queue_owner, state.temporary.as_ref().and_then(|temp| temp.online_owner)]
+                .into_iter()
+                .flatten()
+                .any(|owner| Some(owner) != live)
+        };
+        if foreign {
             self.clear_remote_playback();
         }
     }
@@ -758,6 +817,7 @@ impl CloudPlayback {
             state.cloud_queue_owner = None;
             state.cloud_stream = None;
             if cloud_active {
+                state.temporary = None;
                 state.source = None;
                 state.status = PlaybackStatus::Stopped;
                 state.position_ms = 0;
@@ -787,6 +847,62 @@ impl CloudPlayback {
             generation,
             keep_paused: false,
             queue_update: QueueUpdate::Clear,
+        })
+        .await
+    }
+
+    pub(crate) async fn play_flagship_once(
+        &self,
+        song_id: i64,
+        generation: u64,
+        session_generation: u64,
+    ) -> AppResult<CloudPlaybackResult> {
+        let (volume, speed) = {
+            let state = lock_state(&self.player_state);
+            (state.effective_volume(), state.playback_speed)
+        };
+        self.play_reserved(ReservedPlayback {
+            song_id,
+            quality: self.quality(),
+            volume,
+            speed,
+            start_position: None,
+            generation,
+            keep_paused: false,
+            queue_update: QueueUpdate::Temporary(session_generation),
+        })
+        .await
+    }
+
+    pub(crate) async fn play_flagship_saved(
+        &self,
+        generation: u64,
+        session_generation: u64,
+        saved: SavedQueue,
+    ) -> AppResult<CloudPlaybackResult> {
+        let Some(track) = saved.tracks.get(saved.index) else {
+            return Err(AppError::Queue("上次播放的歌曲已不可用".into()));
+        };
+        let speed = lock_state(&self.player_state).playback_speed;
+        let audio = saved.audio;
+        self.play_reserved(ReservedPlayback {
+            song_id: track.id,
+            quality: self.quality(),
+            volume: netodia_engine::player::engine::state::volume_to_amplitude(
+                audio.volume,
+                audio.muted,
+            ),
+            speed,
+            start_position: Some(Duration::from_millis(audio.position_ms)),
+            generation,
+            keep_paused: false,
+            queue_update: QueueUpdate::Replace(CloudQueuePlan {
+                tracks: saved.tracks,
+                start_index: saved.index,
+                shuffle: CloudQueueShuffle::Preserve,
+                session_generation,
+                audio: Some(audio),
+            }),
         })
         .await
     }
@@ -1090,7 +1206,7 @@ impl CloudPlayback {
                             .cloned()
                     })
             }
-            QueueUpdate::Clear => None,
+            QueueUpdate::Clear | QueueUpdate::Temporary(_) => None,
         }
     }
 
@@ -1112,8 +1228,18 @@ impl CloudPlayback {
         let cancellation = self.cloud.account_tasks_token();
         let session = self.cloud.status();
         let owner = session.account.map(|account| (account.id, session.generation));
+        let expected_session = match queue_update {
+            QueueUpdate::Temporary(expected) => Some(*expected),
+            QueueUpdate::Replace(plan) => Some(plan.session_generation),
+            QueueUpdate::Clear | QueueUpdate::Preserve => None,
+        };
+        if expected_session.is_some_and(|expected| session.generation != expected) {
+            return Ok(CloudPlaybackResult { started: false, trial: false });
+        }
         if matches!(queue_update, QueueUpdate::Preserve)
-            && lock_state(&self.player_state).cloud_queue_owner.is_some_and(|known| Some(known) != owner)
+            && lock_state(&self.player_state)
+                .cloud_queue_owner
+                .is_some_and(|known| Some(known) != owner)
         {
             return Ok(CloudPlaybackResult { started: false, trial: false });
         }
@@ -1182,12 +1308,20 @@ impl CloudPlayback {
                     QueueUpdate::Clear => {
                         state.queue.clear();
                         state.cloud_queue_owner = owner;
+                        state.temporary = None;
                     }
                     QueueUpdate::Preserve => {}
                     QueueUpdate::Replace(plan) => {
+                        if let Some(audio) = plan.audio {
+                            state.volume = audio.volume;
+                            state.pre_mute_volume = audio.volume;
+                            state.is_muted = audio.muted;
+                        }
                         plan.apply(&mut state.queue, &mut rand::rng());
                         state.cloud_queue_owner = owner;
+                        state.temporary = None;
                     }
+                    QueueUpdate::Temporary(_) => state.mark_temporary(owner),
                 }
                 state.cloud_stream = Some((song_id, level));
                 state.source = Some(summary);

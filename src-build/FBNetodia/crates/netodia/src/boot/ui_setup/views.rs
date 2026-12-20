@@ -190,10 +190,9 @@ pub fn install_views(
     );
     app.global::<Nav>().set_selected_index(idx);
     let library = app.global::<MyLibrary>();
-    let saved_tab = startup_view_state.filter(|_| resume_detail).map_or(
-        library.get_tab_songs(),
-        |view| view.my_library_tab,
-    );
+    let saved_tab = startup_view_state
+        .filter(|_| resume_detail)
+        .map_or(library.get_tab_songs(), |view| view.my_library_tab);
     ui::my_library::seed_tab(app, saved_tab);
     let playlists = app.global::<Playlists>();
     // Old category/detail data has no verified account. Start this tab on local

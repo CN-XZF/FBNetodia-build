@@ -24,9 +24,12 @@ impl PlayerState {
             self.queue.tracks_in_play_order().iter().map(|track| (**track).clone()).collect();
         let current_index = current_index_to_i32(self.queue.current_index);
         let current_position_ms = self.source.as_ref().and_then(|source| {
-            self.queue.get_current()
-                .filter(|queued| queued.id == source.id
-                    && queued.file_path.is_empty() == source.file_path.is_empty())
+            self.queue
+                .get_current()
+                .filter(|queued| {
+                    queued.id == source.id
+                        && queued.file_path.is_empty() == source.file_path.is_empty()
+                })
                 .map(|_| self.position_ms)
         });
         if let (Some(index), Some(position_ms)) =

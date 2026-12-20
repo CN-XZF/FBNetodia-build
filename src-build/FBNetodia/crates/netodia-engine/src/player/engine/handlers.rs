@@ -176,7 +176,8 @@ pub fn evaluate_playing_tick(
     // The native engine can stage local decoders directly, while a cloud track needs an async
     // request before its source can be installed. Let external transitions reach EndOfStream so
     // the app-owned playback handler can resolve them without preloading an empty path.
-    let external_transition = state.current_track().is_some_and(|track| track.file_path.is_empty())
+    let external_transition = state.temporary.is_some()
+        || state.current_track().is_some_and(|track| track.file_path.is_empty())
         || next.is_some_and(|track| track.file_path.is_empty());
     let same_album = match (state.current_track(), next) {
         (Some(cur), Some(nxt)) => crossfade::same_album(cur, nxt),

@@ -10,8 +10,8 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::services::settings::{ColumnWidths, ViewSort};
 use crate::services::playback_profiles::ResumeSource;
+use crate::services::settings::{ColumnWidths, ViewSort};
 use netodia_core::config::Paths;
 use netodia_core::error::AppResult;
 
@@ -130,7 +130,11 @@ pub fn load_location(
     Ok(read_view_state(paths)?.locations.remove(&key))
 }
 
-pub fn startup_route(opened_files: bool, preference: Option<i32>, last: Option<i32>) -> (i32, bool) {
+pub fn startup_route(
+    opened_files: bool,
+    preference: Option<i32>,
+    last: Option<i32>,
+) -> (i32, bool) {
     if opened_files {
         return (3, false);
     }

@@ -58,6 +58,8 @@ pub struct PlayerState {
     pub cloud_stream: Option<(i64, Option<netodia_core::entities::cloud::Quality>)>,
     /// Account ID and live session generation that admitted the remote queue.
     pub cloud_queue_owner: Option<(i64, u64)>,
+    /// The source on deck is a one-off selection. The regular queue remains seated.
+    pub temporary: Option<TemporaryPlayback>,
     pub position_ms: u64,
     pub duration_ms: u64,
     pub volume: u32,
@@ -75,6 +77,13 @@ pub struct PlayerState {
     pub queue: QueueState,
 }
 
+pub struct TemporaryPlayback {
+    pub anchor: Option<Arc<TrackSummary>>,
+    pub successors: Vec<Arc<TrackSummary>>,
+    pub online_owner: Option<(i64, u64)>,
+    pub origin_position_ms: u64,
+}
+
 impl Default for PlayerState {
     fn default() -> Self {
         Self {
@@ -82,6 +91,7 @@ impl Default for PlayerState {
             source: None,
             cloud_stream: None,
             cloud_queue_owner: None,
+            temporary: None,
             position_ms: 0,
             duration_ms: 0,
             volume: 100,
@@ -137,6 +147,35 @@ impl PlayerStateHandle {
 }
 
 impl PlayerState {
+    pub fn mark_temporary(&mut self, online_owner: Option<(i64, u64)>) {
+        if let Some(temporary) = &mut self.temporary {
+            temporary.online_owner = online_owner;
+        } else {
+            let successors = self.queue.current_index.map_or_else(Vec::new, |current| {
+                let (through_current, following) = self
+                    .queue
+                    .play_order
+                    .split_at(current.saturating_add(1).min(self.queue.play_order.len()));
+                let preceding = if self.queue.repeat_mode.wraps() {
+                    through_current.get(..current).unwrap_or_default()
+                } else {
+                    &[]
+                };
+                following
+                    .iter()
+                    .chain(preceding)
+                    .filter_map(|index| self.queue.tracks.get(*index).cloned())
+                    .collect()
+            });
+            self.temporary = Some(TemporaryPlayback {
+                anchor: self.queue.get_current().cloned(),
+                successors,
+                online_owner,
+                origin_position_ms: self.position_ms,
+            });
+        }
+    }
+
     /// The track on the deck, if any.
     pub fn current_track(&self) -> Option<&Arc<TrackSummary>> {
         self.source.as_ref()

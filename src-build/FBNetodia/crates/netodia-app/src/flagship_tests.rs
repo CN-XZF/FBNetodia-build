@@ -23,7 +23,11 @@ fn same_original_id_keeps_its_source_and_session() {
         request_id: request.id,
         source: scope.clone(),
         state: SearchGroupState::Ready {
-            tracks: vec![SearchTrack { key: netease, title: request.keyword.clone(), artist: None }],
+            tracks: vec![SearchTrack {
+                key: netease,
+                title: request.keyword.clone(),
+                artist: None,
+            }],
             next_page: None,
         },
     };
@@ -92,5 +96,46 @@ async fn stale_or_unavailable_local_selection_keeps_the_current_queue() -> AppRe
         PlaybackRequestState::Failed(PlaybackFailure::AudioUnavailable)
     );
     assert_eq!(playback_snapshot(&fx.ctx), before);
+    Ok(())
+}
+
+#[tokio::test]
+async fn finishing_a_temporary_track_consumes_exactly_one_regular_successor() -> AppResult<()> {
+    let fx = TestPlayback::empty().await?;
+    let ids = fx.stage_playable(4).await?;
+    let [first, second, third, temporary] = ids.as_slice() else {
+        return Err(AppError::Queue("expected four test tracks".into()));
+    };
+    assert_eq!(
+        start_local_reserved(
+            &fx.ctx,
+            &[*first, *second, *third],
+            *first,
+            fx.ctx.engine.reserve_selection(),
+            false
+        )
+        .await,
+        PlaybackRequestState::Started,
+    );
+    let playlist = local_queue_snapshot(&fx.ctx);
+    assert_eq!(
+        start_local_reserved(
+            &fx.ctx,
+            &[*temporary],
+            *temporary,
+            fx.ctx.engine.reserve_selection(),
+            true
+        )
+        .await,
+        PlaybackRequestState::Started,
+    );
+    assert_eq!(local_queue_snapshot(&fx.ctx), playlist);
+    assert!(playback_snapshot(&fx.ctx).return_point.is_some());
+    let mut player = lock_state(&fx.ctx.player_state);
+    drop(player.build_end_of_stream_actions());
+    assert_eq!(player.current_track().map(|track| track.id), Some(*second));
+    assert!(player.temporary.is_none());
+    drop(player.build_next_actions());
+    assert_eq!(player.current_track().map(|track| track.id), Some(*third));
     Ok(())
 }
