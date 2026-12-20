@@ -1,4 +1,5 @@
-name: FBNetodia Windows x64
+name: Feng Bro Music Windows x64
+run-name: Feng Bro Music x64 · ${{ github.ref_name }} · ${{ github.sha }}
 "on":
   workflow_dispatch:
 
@@ -7,80 +8,109 @@ permissions:
 
 jobs:
   portable:
-    runs-on: windows-2025-vs2026
-    timeout-minutes: 120
+    runs-on: windows-2025
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: src-build/FBNetodia
     env:
       CARGO_BUILD_JOBS: '3'
+      CARGO_INCREMENTAL: '0'
+      CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+      CARGO_NET_RETRY: '3'
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
       CARGO_TERM_COLOR: always
+      PYTHONUTF8: '1'
       RUST_BACKTRACE: '1'
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Clean checkout of the selected ref
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          clean: true
           persist-credentials: false
 
-      - name: Verify and extract source
-        shell: pwsh
+      - name: Verify commit and Windows x64 build tools
+        working-directory: .
         run: |
           $ErrorActionPreference = 'Stop'
-          $zip = 'FBNetodia-source.zip'
-          $out = [IO.File]::Create((Join-Path (Get-Location) $zip))
-          try {
-            foreach ($part in 'source-part-00.bin','source-part-01.bin','source-part-02.bin') {
-              $inputStream = [IO.File]::OpenRead((Join-Path (Get-Location) $part))
-              try { $inputStream.CopyTo($out) } finally { $inputStream.Dispose() }
-            }
-          } finally { $out.Dispose() }
-          $expected = '1D51E273E969A982DE64B165C619D1CEC7E572A28C99FA27AF16BD8C21A7E128'
-          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) {
-            throw 'Wrong source ZIP. Use the original FBNetodia-source.zip from the build kit.'
-          }
-          Expand-Archive -LiteralPath $zip -DestinationPath 'src-build'
-          if (!(Test-Path 'src-build/FBNetodia/Cargo.lock')) { throw 'Missing Cargo.lock' }
+          $PSNativeCommandUseErrorActionPreference = $true
+          $actual = git rev-parse HEAD
+          "GITHUB_SHA=$env:GITHUB_SHA"
+          "Checked out commit: $actual" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          if ($actual -ne $env:GITHUB_SHA -or (git status --porcelain)) { throw 'Wrong or dirty checkout' }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $sdk = Get-ChildItem "${env:ProgramFiles(x86)}/Windows Kits/10/Lib/*/um/x64/kernel32.lib" | Select-Object -Last 1
+          if (!$vs -or !$sdk) { throw 'MSVC x64 toolset or Windows SDK missing' }
+          "MSVC: $vs, SDK: $($sdk.FullName)"
+          $isolated = Join-Path $env:RUNNER_TEMP "fengbro-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          "FENGBROMUSIC_DATA_DIR=$isolated" >> $env:GITHUB_ENV
 
-      - name: Install the toolchain pinned in rust-toolchain.toml
-        working-directory: src-build/FBNetodia
-        shell: pwsh
+      - name: Check interface, offline tests and measurement script
+        working-directory: .
         run: |
-          rustup toolchain install --target x86_64-pc-windows-msvc
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          rustc -Vv
-          cargo -V
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -c "import sys; assert sys.version_info >= (3, 11), sys.version"
+          python -B scripts/check_interface.py
+          python -B -m unittest discover -s scripts -p 'test*.py' -v
+          $parseErrors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'scripts/measure_windows.ps1').Path, [ref]$null, [ref]$parseErrors)
+          if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
 
-      - name: Compile FBNetodia
-        working-directory: src-build/FBNetodia
-        shell: pwsh
+      - name: Install pinned Rust and check the MSVC host
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          rustup toolchain install --target x86_64-pc-windows-msvc
+          $details = rustc -Vv
+          $details
+          if ($details -notcontains 'host: x86_64-pc-windows-msvc') { throw 'Unexpected Rust host' }
+          cargo -V
+          cargo clippy --version
+          cargo fmt --version
+
+      - name: Validate locked Cargo workspace
+        run: cargo metadata --locked --no-deps --format-version 1
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets --locked --workspace -- -D warnings
+
+      - name: Run all workspace tests including the device-free scan
+        run: cargo test --locked --workspace
+
+      - name: Compile Feng Bro Music
         run: cargo build --release -p netodia --target x86_64-pc-windows-msvc --locked
 
-      - name: Validate x64 executable and collect portable files
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $root = 'src-build/FBNetodia'
-          $exe = (Get-Item -LiteralPath "$root/target/x86_64-pc-windows-msvc/release/FBNetodia.exe").FullName
-          $reader = [System.IO.BinaryReader]::new([System.IO.File]::OpenRead($exe))
-          try {
-            if ($reader.ReadUInt16() -ne 0x5A4D) { throw 'Missing MZ header' }
-            $reader.BaseStream.Position = 60
-            $offset = $reader.ReadInt32()
-            $reader.BaseStream.Position = $offset
-            if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne 0x8664) {
-              throw 'Expected a Windows x64 executable'
-            }
-          } finally { $reader.Dispose() }
-          New-Item -ItemType Directory -Path portable | Out-Null
-          Copy-Item -LiteralPath $exe, "$root/LICENSE" -Destination portable
-          Copy-Item -LiteralPath "$root/licenses" -Destination portable -Recurse
-          '解压整个压缩包，然后打开 FBNetodia.exe。请仅在本机登录网易云音乐。' | Set-Content portable/使用说明.txt -Encoding utf8
-          $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
-          "$hash  FBNetodia.exe" | Set-Content portable/SHA256.txt -Encoding ascii
-          "FBNetodia.exe (Windows x64) SHA256: $hash" >> $env:GITHUB_STEP_SUMMARY
+      - name: Verify x64, stage files and smoke-test the portable copy
+        working-directory: .
+        run: python -B scripts/windows_portable.py
 
       - name: Upload portable ZIP
+        id: package
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: FBNetodia-Windows-x64
+          name: FengBroMusic-Windows-x64
           path: portable/
           if-no-files-found: error
           retention-days: 7
 
+      - name: Record download and ZIP digest
+        working-directory: .
+        env:
+          ARTIFACT_URL: ${{ steps.package.outputs.artifact-url }}
+          ZIP_DIGEST: ${{ steps.package.outputs.artifact-digest }}
+        run: |
+          "[FengBroMusic-Windows-x64.zip]($env:ARTIFACT_URL)" >> $env:GITHUB_STEP_SUMMARY
+          "ZIP digest: $env:ZIP_DIGEST" >> $env:GITHUB_STEP_SUMMARY
 
+      - name: Record failure without uploading partial files
+        if: failure()
+        working-directory: .
+        run: |
+          "Failed at $env:GITHUB_SHA. See the first failed step for the original diagnostic." >> $env:GITHUB_STEP_SUMMARY
+          Get-PSDrive -Name C

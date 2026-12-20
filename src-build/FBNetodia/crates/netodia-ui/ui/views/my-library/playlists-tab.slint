@@ -1,0 +1,151 @@
+import { Dialog } from "../../globals/dialog.slint";
+import { Nav } from "../../globals/nav.slint";
+import { CloudAccount } from "../../settings.slint";
+import { Theme } from "../../theme.slint";
+import { Playlists } from "../../globals/playlists.slint";
+import { PlaylistGrid } from "../../components/grid/playlist-grid.slint";
+import { GridEmptyState } from "../../components/grid/grid-empty-state.slint";
+import { OverlayScrollbar } from "../../components/overlay-scrollbar.slint";
+import { ActionPill, PillButton } from "../../components/action-pill.slint";
+import { LibraryEntryCard } from "entry-card.slint";
+import { RoamingTab } from "roaming-tab.slint";
+
+// Only local playlists expose editing. NetEase collections share the read-only card layout.
+export component MyLibraryPlaylistsTab inherits Rectangle {
+    in property <length> card-w;
+    in property <length> card-h;
+    in property <length> row-h;
+    in property <length> gap;
+    private property <length> entries-height: Playlists.category == 2 ? 172px : 0px;
+    private property <bool> show-status: Playlists.category != 3
+        && (Playlists.cloud-loading || Playlists.cloud-error != "");
+
+    if Playlists.category == 2: VerticalLayout {
+        x: Theme.pad-lg;
+        y: Theme.pad-md;
+        width: parent.width - 2 * Theme.pad-lg - Theme.scrollbar-slot;
+        height: root.entries-height - Theme.pad-md;
+        spacing: Theme.pad-md;
+        HorizontalLayout {
+            spacing: Theme.pad-md;
+            LibraryEntryCard {
+                title: @tr("Daily recommendations");
+                subtitle: @tr("NetEase Music") + " · " + @tr("Playlist");
+                icon: "playlist_play";
+                activated => { Playlists.open-special(0); }
+            }
+            LibraryEntryCard {
+                title: @tr("Personal radar");
+                subtitle: @tr("NetEase Music") + " · " + @tr("Playlist");
+                icon: "auto_awesome";
+                activated => { Playlists.open-special(1); }
+            }
+        }
+        Text { text: @tr("Recommended playlists"); color: Theme.text; font-weight: 600; }
+    }
+
+    if Playlists.category == 3: RoamingTab { width: 100%; height: 100%; }
+
+    // Refresh failures can leave cached playlists on screen. Reserve space above the grid
+    // for the status, including wrapped errors and the retry button.
+    status := VerticalLayout {
+        x: Theme.pad-lg;
+        y: root.entries-height + Theme.pad-md;
+        width: max(0px, parent.width - 2 * Theme.pad-lg - Theme.scrollbar-slot);
+        height: root.show-status || (!Playlists.local && Playlists.category != 3) ? self.preferred-height : 0px;
+        spacing: Theme.pad-md;
+        padding-bottom: root.show-status ? Theme.pad-md : 0px;
+
+        if !Playlists.local && Playlists.category != 3: HorizontalLayout {
+            spacing: Theme.pad-sm;
+            Text {
+                text: @tr("NetEase Music") + " · " + @tr("Read-only tracks")
+                    + (Playlists.last-refresh == "" ? "" : " · " + Playlists.last-refresh);
+                color: Theme.subtext0;
+                overflow: elide;
+                min-width: 0px;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            if CloudAccount.logged-in: ActionPill {
+                PillButton {
+                    icon: "refresh";
+                    text: @tr("Refresh");
+                    enabled: !Playlists.cloud-loading;
+                    clicked => { Playlists.retry-cloud(); }
+                }
+                if Playlists.has-more: PillButton {
+                    icon: "expand_more";
+                    text: @tr("Load more");
+                    enabled: !Playlists.cloud-loading;
+                    clicked => { Playlists.load-more(); }
+                }
+            }
+        }
+        if root.show-status: Text {
+            text: Playlists.cloud-loading ? @tr("Loading…") : Playlists.cloud-error;
+            color: Theme.subtext0;
+            wrap: word-wrap;
+        }
+        if root.show-status && !Playlists.cloud-loading: ActionPill {
+            if !Playlists.local && !CloudAccount.logged-in: PillButton {
+                icon: "person";
+                text: @tr("Sign in");
+                clicked => { Nav.open-account(); }
+            }
+            PillButton {
+                icon: "refresh";
+                text: @tr("Retry");
+                clicked => {
+                    if (Playlists.retry-detail != "") { Playlists.open-playlist(Playlists.retry-detail); }
+                    else if (Playlists.retry-special >= 0) { Playlists.open-special(Playlists.retry-special); }
+                    else { Playlists.retry-cloud(); }
+                }
+            }
+        }
+    }
+
+    grid := PlaylistGrid {
+        y: status.y + status.height;
+        width: 100%;
+        height: max(0px, parent.height - self.y);
+        visible: Playlists.category != 3;
+        rows: Playlists.grid-rows;
+        card-width: root.card-w;
+        card-height: root.card-h;
+        row-height: root.row-h;
+        gap: root.gap;
+        editable: Playlists.local;
+        scroll-offset <=> Playlists.scroll-offset;
+        open-playlist(id) => { Playlists.open-playlist(id); }
+        delete-playlist(id) => { Dialog.open-delete-playlist(id); }
+        edit-playlist-artwork(id) => { Playlists.request-edit-artwork-for(id); }
+        rename-playlist(id) => { Dialog.open-rename-playlist(id, Playlists.row-name(id), Playlists.row-description(id)); }
+        delete-playlists(ids) => { Dialog.open-delete-playlists(ids); }
+        edit-playlist-rules(id) => { Dialog.open-edit-smart-rules(id); }
+        covers-generation: Playlists.covers-generation;
+        request-cover(p, g) => { Playlists.request-cover(p, g) }
+    }
+
+    if !Playlists.cloud-loading && Playlists.cloud-error == ""
+        && Playlists.total-count == 0 && !Playlists.has-more && Playlists.category != 3: GridEmptyState {
+        y: grid.y;
+        height: grid.height;
+        icon: "queue_music";
+        title: Playlists.category == 0 ? @tr("No collected playlists yet") : @tr("No playlists yet");
+        body: Playlists.category == 0 ? @tr("Playlists you collect on NetEase will appear here.") : "";
+    }
+
+    OverlayScrollbar {
+        horizontal: false;
+        x: parent.width - self.width;
+        y: grid.y;
+        width: Theme.scrollbar-slot;
+        height: grid.height;
+        visible: Playlists.category != 3;
+        visible-size: grid.v-visible-height;
+        content-size: grid.v-viewport-height;
+        offset: grid.v-offset;
+        scroll-to(o) => { grid.set-v-offset(o); }
+    }
+}

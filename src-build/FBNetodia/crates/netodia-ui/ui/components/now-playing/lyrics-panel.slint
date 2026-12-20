@@ -1,0 +1,394 @@
+import { ScrollView } from "../touch-scroll-view.slint";
+import { Theme } from "../../theme.slint";
+import { Visualizer } from "../../globals/audio.slint";
+import { Player } from "../../globals/player.slint";
+import { Lyrics, LyricsState } from "../../globals/lyrics.slint";
+import { NpOverlayScrollbar } from "np-overlay-scrollbar.slint";
+import { NpEmptyState } from "np-empty-state.slint";
+import { MaterialIcon } from "../material-icon.slint";
+
+// The lyrics arm of a now-playing column, mounted where Up Next otherwise is. Two hosts: the full
+// view and the miniplayer's column.
+//
+// **Nothing here carries a `changed` handler, and that is not a style choice.** This is mounted
+// behind an `if`, and a tracker in a dropped branch stays registered against whatever it watched;
+// the shape that panics is one re-dirtied in the same frame the branch goes, which an `animate`
+// on the scroll target is exactly. So the follow is driven imperatively from the timer below and
+// the easing is arithmetic rather than an `animate` block.
+export component LyricsPanel inherits Rectangle {
+    // Only the empty state draws at two sizes; the sheet's own scale is the `Lyrics` global's,
+    // which both halves lay out against and neither host may restate.
+    in property <bool> compact: false;
+
+    // **The three tiers every part of a sheet paints from**, as inputs defaulting to the backdrop
+    // the full view paints on. The miniplayer hands over the page's ink or these off its own
+    // switch and eases between them out there, which is the only place it can: the header above
+    // is why this file eases nothing, so a flag read in here could only ever step.
+    in property <brush> ink: Player.np-on-backdrop;
+    in property <brush> ink-muted: Player.np-on-backdrop-muted;
+    in property <brush> row-hover: Player.np-accent-pill;
+    in property <brush> empty-glyph: Player.np-on-backdrop-muted.transparentize(0.5);
+    // The bar's palette, stepped rather than handed over: `OverlayScrollbar` eases its own colours,
+    // so it takes the pace instead.
+    in property <bool> bar-on-backdrop: true;
+    in property <duration> bar-recolor-duration: Theme.dur-fast;
+
+    // At 16ms, 0.13 keeps the previous 0.25-at-33ms glide speed with twice as many steps.
+    property <float> follow-step: Theme.lightweight ? 0.4 : clamp(0.13 * (Theme.frame-step / 16ms), 0.04, 0.25);
+    property <int> revision: -1;
+    property <length> edge-space: Lyrics.synced ? sv.visible-height / 2 : 0px;
+
+    // How long the panel leaves the reader alone after they scroll it themselves, in 33ms ticks.
+    // Measured from the *last* scroll rather than the first, since paging back through a verse is
+    // one gesture made of many events and being yanked forward mid-way is the failure.
+    property <int> suspend-ticks-total: 120;
+
+    property <int> suspend-ticks;
+    // Where the viewport actually is, eased toward `target-y`. Written, never bound.
+    property <length> scroll-y;
+    property <length> target-y: max(0px,
+        root.edge-space + Lyrics.active-offset + Lyrics.active-height / 2 - sv.visible-height / 2);
+
+    property <bool> has-rows: Lyrics.rows.length > 0 && Lyrics.state == LyricsState.ready;
+
+    // The three notes drawn where the sheet leaves a gap. Under the words rather than at their
+    // size, so a break reads as a beat in the sheet and not as a control the reader is meant to
+    // press. Panel-local: an interlude row is one line tall like any other, so Rust needs neither
+    // number to build the offset table and neither belongs in the `Lyrics` type scale.
+    property <length> note-size: 15px;
+    property <length> note-gap: 5px;
+
+    sv := ScrollView {
+        width: 100%;
+        height: 100%;
+        horizontal-scrollbar-policy: always-off;
+        vertical-scrollbar-policy: always-off;
+        viewport-width: self.width;
+
+        VerticalLayout {
+            padding-right: Theme.scrollbar-slot;
+            padding-top: root.edge-space;
+            padding-bottom: root.edge-space;
+            // The air *between* lines, so each row's own box only has to hold the text it draws.
+            // Rust adds the same term per row to the offset table it follows the song with.
+            spacing: Lyrics.row-gap;
+            alignment: start;
+
+            for row[i] in Lyrics.rows: line-box := Rectangle {
+                // Rust chose all three heights and keeps the offset table that matches them.
+                // Reading the drawn height back instead is the thing a `for` loop cannot do.
+                property <length> sung-h: row.line_count * Lyrics.line-height;
+                property <length> roman-h: row.romanization_line_count
+                    * Lyrics.romanization-line-height;
+                property <length> gloss-h: row.translation_line_count
+                    * Lyrics.translation-line-height;
+                // Each part carries the gap above it or contributes nothing at all, which is what
+                // lets a row of one, two or three come out right with no branch per shape.
+                property <length> roman-block: self.roman-h > 0px
+                    ? Lyrics.romanization-gap + self.roman-h
+                    : 0px;
+                property <length> gloss-block: self.gloss-h > 0px
+                    ? Lyrics.translation-gap + self.gloss-h
+                    : 0px;
+                height: 2 * Lyrics.row-pad-y + self.sung-h + self.roman-block + self.gloss-block;
+
+                // Plain text stays sharp and has no active row.
+                property <bool> is-sung: i == Lyrics.active-index;
+
+                // The Up Next list's own hover brush, and flat like its rows: an eased fade reads
+                // as lag when the pointer crosses rows. `has-hover` is what clears it — the index
+                // is only rewritten on a crossing, so nothing reports the pointer leaving.
+                background: touch.has-hover && i == Lyrics.hover-index
+                    ? root.row-hover
+                    : transparent;
+                border-radius: Theme.radius-md;
+
+                // Three horizontal samples soften nearby inactive text without a
+                // full-panel offscreen pass. The hover and plain-text cases stay sharp.
+                property <bool> soften: !root.compact && Lyrics.active-index >= 0
+                    && !self.is-sung && abs(i - Lyrics.active-index) <= 6
+                    && !(touch.has-hover && i == Lyrics.hover-index)
+                    && Theme.lyric-blur > 0px;
+                property <bool> has-word: self.is-sung && Lyrics.word-active != "";
+
+                if !line-box.has-word: Text {
+                    x: Lyrics.row-pad-x;
+                    y: Lyrics.row-pad-y;
+                    width: parent.width - 2 * Lyrics.row-pad-x;
+                    height: parent.sung-h;
+                    text: row.text;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    vertical-alignment: center;
+                    font-size: Lyrics.font-size;
+                    font-weight: parent.is-sung ? 700 : 400;
+                    color: parent.is-sung || !Lyrics.synced ? root.ink
+                        : root.ink-muted.transparentize(parent.soften ? 0.42 : 0.12);
+                }
+                if line-box.soften: Rectangle {
+                    x: 0; y: Lyrics.row-pad-y;
+                    width: parent.width;
+                    height: parent.sung-h;
+                    for sign in [-1, 1]: Text {
+                        x: Lyrics.row-pad-x + sign * Theme.lyric-blur;
+                        y: 0;
+                        width: parent.width - 2 * Lyrics.row-pad-x;
+                        height: parent.height;
+                        text: row.text;
+                        wrap: word-wrap;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        font-size: Lyrics.font-size;
+                        color: root.ink-muted.transparentize(0.80);
+                    }
+                }
+
+                if line-box.has-word: StyledText {
+                    x: Lyrics.row-pad-x;
+                    y: Lyrics.row-pad-y;
+                    width: parent.width - 2 * Lyrics.row-pad-x;
+                    height: parent.sung-h;
+                    vertical-alignment: center;
+                    default-font-size: Lyrics.font-size;
+                    default-color: root.ink;
+                    text: @markdown("\{Lyrics.word-before}<u>**\{Lyrics.word-active}**</u>\{Lyrics.word-after}");
+                }
+
+                // Only rows with readings need a second text item. Its height and position still
+                // come from the counts Rust uses for the offset table.
+                if row.romanization_line_count > 0: Text {
+                    x: Lyrics.row-pad-x;
+                    y: Lyrics.row-pad-y + parent.sung-h + Lyrics.romanization-gap;
+                    width: parent.width - 2 * Lyrics.row-pad-x;
+                    height: parent.roman-h;
+                    text: row.romanization;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    vertical-alignment: center;
+                    font-size: Lyrics.romanization-font-size;
+                    // Sung along to rather than read, so it keeps the sung line's own colour and
+                    // sits one step back from it while the line is not being sung.
+                    color: parent.is-sung
+                        ? root.ink.transparentize(0.15)
+                        : root.ink-muted.transparentize(0.3);
+                }
+
+                // The gloss is bottom-anchored when present.
+                if row.translation_line_count > 0: Text {
+                    x: Lyrics.row-pad-x;
+                    y: parent.height - Lyrics.row-pad-y - parent.gloss-h;
+                    width: parent.width - 2 * Lyrics.row-pad-x;
+                    height: parent.gloss-h;
+                    text: row.translation;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    vertical-alignment: center;
+                    font-size: Lyrics.translation-font-size;
+                    // A gloss, so it follows the sung line without ever competing with it: no
+                    // weight of its own, and a step further back while the line is not sung.
+                    color: parent.is-sung
+                        ? root.ink-muted
+                        : root.ink-muted.transparentize(0.45);
+                }
+
+                // The gap the sheet leaves between two lines. `row.text` is empty on these, so the
+                // three parts above collapse on their own and this is the whole row.
+                if row.is_interlude: HorizontalLayout {
+                    x: Lyrics.row-pad-x;
+                    y: Lyrics.row-pad-y;
+                    width: 3 * root.note-size + 2 * root.note-gap;
+                    height: Lyrics.line-height;
+                    spacing: root.note-gap;
+
+                    for k in [0, 1, 2]: Rectangle {
+                        width: root.note-size;
+                        // A third of the gap each, so the row fills left to right as it runs. Only
+                        // the gap being played fills at all: a break the song has left is back to
+                        // the weight of an unsung line, which is how the words above read too. That
+                        // is also what lets `interlude-progress` be one global rather than a field
+                        // per row, no other row having a use for it.
+                        property <float> lit: i == Lyrics.active-index
+                            ? clamp(Lyrics.interlude-progress * 3 - k, 0.0, 1.0)
+                            : 0.0;
+
+                        // Two layers rather than one mixed brush, `mix()` having no brush overload:
+                        // the lit colour rides the float over a base painted at full alpha. Same
+                        // pair the words above are drawn in, so a filled note reads as sung.
+                        MaterialIcon {
+                            name: "music_note";
+                            icon-size: root.note-size;
+                            icon-color: root.ink-muted.transparentize(0.2);
+                        }
+                        MaterialIcon {
+                            name: "music_note";
+                            icon-size: root.note-size;
+                            icon-color: root.ink;
+                            fade: parent.lit;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // **One area for the whole sheet, doing both jobs.** It sits over the scroller either way, so
+    // a per-row area could never have received the click anyway — the reason clicking a line did
+    // nothing at all. Which row a point lands in is arithmetic over the offset table Rust already
+    // keeps, so asking it is cheaper than N areas *and* cannot disagree with the highlight.
+    //
+    // The wheel is rejected so the scroller still gets it: that half only notices.
+    touch := TouchArea {
+        width: 100%;
+        height: 100%;
+        // The whole sheet is a seek target on a timed one; an untimed sheet has nowhere to send
+        // the player, so it must not look like it does.
+        mouse-cursor: Lyrics.synced ? MouseCursor.pointer : MouseCursor.default;
+        scroll-event(event) => {
+            root.suspend-ticks = root.suspend-ticks-total;
+            // The reader just moved one end of the distance the tick's cadence is gauged on.
+            root.settled = false;
+            return reject;
+        }
+        // `moved` fires only while pressed, so hover tracking goes through the pointer stream —
+        // the same arm Slint's own menu uses to follow a pointer across its entries.
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.move) {
+                Lyrics.hover-at(self.mouse-y - sv.viewport-y - root.edge-space);
+            }
+        }
+        clicked => {
+            if (Lyrics.synced) {
+                // Into the scrolled content's own coordinates; `viewport-y` runs negative.
+                Lyrics.seek-at(self.mouse-y - sv.viewport-y - root.edge-space);
+                // And the seek moves the other end of it.
+                root.settled = false;
+            }
+        }
+    }
+
+    bar := NpOverlayScrollbar {
+        x: parent.width - self.width;
+        y: 0;
+        width: Theme.scrollbar-slot;
+        height: parent.height;
+        on-backdrop: root.bar-on-backdrop;
+        recolor-duration: root.bar-recolor-duration;
+        visible-size: sv.visible-height;
+        content-size: sv.viewport-height;
+        offset: -sv.viewport-y;
+        scroll-to(o) => { sv.viewport-y = -o; }
+    }
+
+    // Whether the song is moving under the sheet, so the sung line has to be re-asked for often.
+    property <bool> following: root.has-rows && Lyrics.synced && Player.vm.is_playing;
+
+    // Whether the glide has reached the sung line, so the panel has nothing left to do between
+    // position ticks. **Written by the tick below, never bound to the distance**, and that is not
+    // a style choice: a `Timer`'s `interval` is evaluated through a change tracker Slint
+    // initialises while this branch is *mounted*, which is inside the parent's layout pass, so a
+    // binding reaching a layout property from there — `target-y` reads the scroller's height —
+    // recurses into the very layout doing the mounting and panics. The handler may read the same
+    // property freely, running nowhere near that pass.
+    //
+    // Starts false: the panel mounts at the top of a sheet it has not caught up with.
+    property <bool> settled;
+
+    // Clock and measurement work stays independent of the display refresh rate.
+    // Polling drops to 1s once playback, scrolling and the reader's suspension are all still.
+    Timer {
+        interval: root.following
+            || root.revision != Lyrics.scroll-revision
+            || (root.has-rows && (!root.settled || root.suspend-ticks > 0)) ? 33ms : 1s;
+        running: Visualizer.window-shown;
+        triggered => {
+            Lyrics.report-width(
+                sv.visible-width - Theme.scrollbar-slot - 2 * Lyrics.row-pad-x);
+            if (root.revision != Lyrics.scroll-revision) {
+                root.revision = Lyrics.scroll-revision;
+                root.suspend-ticks = 0;
+                root.scroll-y = Lyrics.active-index < 0 ? 0px : root.target-y;
+                sv.viewport-y = -root.scroll-y;
+            }
+            if (!root.has-rows) {
+                return;
+            }
+            // **Not gated on the transport.** A paused song still has a line it is holding at, and
+            // this branch is rebuilt, sheet and all, every time the column swaps back to it — so
+            // without a tick of its own a paused panel draws a page with nothing marked on it
+            // until playback resumes.
+            Lyrics.tick();
+            // A plain sheet, or the run-in before the first stamp: nothing to centre on, and the
+            // reader owns the scroll in both.
+            if (Lyrics.active-index < 0) {
+                root.suspend-ticks = 0;
+                root.settled = true;
+                return;
+            }
+
+            // The bar is polled rather than watched, a `changed dragging` being the tracker this
+            // component must not carry.
+            if (bar.dragging) {
+                root.suspend-ticks = root.suspend-ticks-total;
+            }
+            if (root.suspend-ticks > 0) {
+                root.suspend-ticks -= 1;
+                // Keep the eased position with the reader, so resuming glides from where they
+                // left the panel rather than from where the song was.
+                root.scroll-y = -sv.viewport-y;
+            }
+            root.settled = abs(root.target-y - root.scroll-y) <= 1px;
+        }
+    }
+
+    // Only viewport movement follows the display. Stop at the pixel threshold: a geometric
+    // sub-pixel tail would otherwise keep FemtoVG repainting the whole window indefinitely.
+    Timer {
+        interval: Theme.lightweight ? 16ms : Theme.frame-step;
+        running: Visualizer.window-shown && root.has-rows && !root.settled && root.suspend-ticks == 0;
+        triggered => {
+            if (Lyrics.active-index < 0) {
+                root.settled = true;
+                return;
+            }
+            if (bar.dragging) {
+                return;
+            }
+            if (abs(root.target-y - root.scroll-y) > 1px) {
+                root.scroll-y += (root.target-y - root.scroll-y) * root.follow-step;
+                sv.viewport-y = -root.scroll-y;
+            }
+            root.settled = abs(root.target-y - root.scroll-y) <= 1px;
+        }
+    }
+
+    // Every state but `ready`, none of which has rows to draw.
+    //
+    // The hint covers the two states a reader can act on from here, and each says how. **Both name
+    // their control in words rather than drawing its glyph**: neither Vazirmatn nor the icon faces
+    // carry `▸` or `⋮`, so a run holding one pulls a fallback whose taller metrics own the line
+    // box, and where nothing on the system covers it the line draws as tofu. A Material Symbols
+    // sibling is the other way out and buys nothing in a sentence that wraps.
+    //
+    // **Silent in the compact host**, which is the miniplayer: the menu both sentences name is the
+    // full view's header, so there it points at a control the reader cannot see.
+    if !root.has-rows: NpEmptyState {
+        glyph: Lyrics.state == LyricsState.instrumental ? "music_note"
+            : Lyrics.state == LyricsState.unavailable ? "cloud_off"
+            : "lyrics";
+        heading: Lyrics.state == LyricsState.loading ? @tr("Looking for lyrics…")
+            : Lyrics.state == LyricsState.instrumental ? @tr("This track has no words")
+            : Lyrics.state == LyricsState.missing ? @tr("No lyrics found")
+            : Lyrics.state == LyricsState.unavailable ? @tr("Couldn't reach the lyrics service")
+            : Lyrics.state == LyricsState.off ? @tr("Lyrics lookup is off")
+            : @tr("Play something to see its lyrics");
+        hint: root.compact ? ""
+            // Translators: "Lyrics menu" is the menu whose tooltip reads "Lyrics"
+            : Lyrics.state == LyricsState.off ? @tr("Turn it on in the Lyrics menu")
+            // Translators: "Lyrics menu" is the menu whose tooltip reads "Lyrics"
+            : Lyrics.state == LyricsState.unavailable ? @tr("Try again from the Lyrics menu")
+            : "";
+        compact: root.compact;
+        ink: root.ink-muted;
+        glyph-color: root.empty-glyph;
+    }
+}

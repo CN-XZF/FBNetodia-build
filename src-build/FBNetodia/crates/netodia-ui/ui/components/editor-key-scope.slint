@@ -1,0 +1,12 @@
+// A TextInput handles editing first. Consume unused transport keys on the way out.
+export component EditorKeyScope inherits FocusScope {
+    focus-on-click: false;
+    focus-on-tab-navigation: false;
+    key-pressed(ev) => {
+        if (ev.text == Key.Escape || ev.text == Key.Tab || (ev.modifiers.control && ev.text == "k")) {
+            return reject;
+        }
+        return accept;
+    }
+    @children
+}

@@ -1,0 +1,396 @@
+import { TagEditor } from "../../globals/dialog-forms.slint";
+import { Dialog } from "../../globals/dialog.slint";
+import { Nav } from "../../globals/nav.slint";
+import { Playlists } from "../../globals/playlists.slint";
+import { ContextMenuMetrics, FavoriteMenuItem, MenuFlyout, MenuItem, MenuSeparator } from "../context-menu.slint";
+import { TrackCopyFields, TrackCopyItems } from "../track-copy-items.slint";
+import { PopupSurface } from "../popup-surface.slint";
+import { PopupDismissCatcher } from "../popup-dismiss-catcher.slint";
+import { FocusLossWatcher } from "../focus-loss-watcher.slint";
+
+// The right-click menu every track row raises, and the only place its entries are mounted.
+//
+// **The host keeps the pointer; this keeps the menu.** A row hands the press position over as
+// `at-x`/`at-y` and calls `show()`. Two hosts today — `TrackListRowItem` and the queue sheet's
+// `QueueRowItem` — and the second is the reason the entries live here rather than inline in the
+// first.
+//
+// **The root is zero-size on purpose.** It mounts as a free sibling of the row's TouchArea, so the
+// popup's coordinate frame is the row chrome's, which is the frame `touch.mouse-x` already reports
+// in. Sized, it would claim layout space in a row whose height the virtualizer measures.
+//
+// `OverflowMenu`'s constraint binds here too: the enclosing component cannot read a property
+// declared inside a `PopupWindow`, so anything a host reads back is declared on this root.
+export component TrackContextMenu inherits Rectangle {
+    in property <int> row-id;
+    in property <bool> row-selected;
+    in property <bool> is-favorite;
+    in property <bool> favorite-visible;
+    callback toggle-favorite();
+    // FK targets; 0 means no linkage and hides the entry.
+    in property <int> album-id;
+    in property <int> artist-id;
+    in property <int> genre-id;
+    // Suppresses the entry naming the surface you are already looking at, and picks the remove
+    // arm. One of "tracks", "album-detail", "artist-detail", "genre-detail", "playlist-detail",
+    // "browse", "favorites", "recently_played", "search", "queue"; empty means no suppression.
+    in property <string> view-context;
+    // Set only under `view-context == "playlist-detail"`; the Add-to-Playlist sub-list filters it
+    // out so "add to the playlist you're looking at" never appears. 0 = none.
+    in property <int> current-playlist-id: 0;
+    // The batch payload in multi mode. The host owns what it contains — a track list passes its
+    // `selected-ids` verbatim, the queue passes a deduped copy.
+    in property <[int]> effective-selection;
+    // What the labels count, and the *only* input to `multi-active`. Deliberately not
+    // `effective-selection.length`: the queue selects rows and acts on ids, and one track sitting
+    // in it twice makes those two different numbers.
+    in property <int> selection-count;
+    in property <length> at-x;
+    in property <length> at-y;
+
+    // Read by the host to route a batch action, so it sits on the root rather than in the popup.
+    // Multi mode needs this row selected *and* more than one selected — right-clicking an
+    // unselected row falls back to that row alone and leaves the selection untouched.
+    out property <bool> multi-active: root.row-selected && root.selection-count > 1;
+
+    property <int> multi-count: root.selection-count;
+    // The queue *is* the target both of these name, so it takes neither. The separator under them
+    // is on a wider gate: single mode still has Play above it, and only when that is gone too
+    // would it land first in the menu.
+    property <bool> show-queue-actions: root.view-context != "queue";
+
+    // One source of truth for the "Go to …" entries, read by each entry's own `if` and by the
+    // preceding separator's `any-cross-tab-visible` — so the divider tracks *any* entry being
+    // visible rather than just the album one.
+    property <bool> show-go-to-album:
+        !root.multi-active && root.album-id != 0 && root.view-context != "album-detail";
+    property <bool> show-go-to-artist:
+        !root.multi-active && root.artist-id != 0 && root.view-context != "artist-detail";
+    property <bool> show-go-to-genre:
+        !root.multi-active && root.genre-id != 0 && root.view-context != "genre-detail";
+    property <bool> any-cross-tab-visible:
+        show-go-to-album || show-go-to-artist || show-go-to-genre;
+    property <bool> show-remove:
+        root.view-context == "playlist-detail" || root.view-context == "queue";
+
+    // The Copy flyout. Collapsed by every `show()`, so the menu always opens on its own column.
+    property <bool> copy-open;
+    property <bool> more-open;
+
+    public function show() {
+        root.more-open = false;
+        root.copy-open = false;
+        pop.show();
+    }
+
+    // **Every entry closes the menu itself, after it has acted.** The popup's own policy can't:
+    // closing on any click inside would take the click that opens the Copy flyout with it. After,
+    // because `pop.effective-ids` goes with the popup.
+    public function open-playlist-picker(ids: [int]) {
+        Dialog.prepare-add-to-playlist(ids.length > 1
+            ? @tr("Add {} to Playlist", ids.length)
+            : @tr("Add to Playlist"));
+        Dialog.pending-track-ids = ids;
+        Dialog.pick-total-tracks = ids.length;
+        Playlists.request-add-to-playlist(ids, root.current-playlist-id);
+    }
+
+    function dismiss() {
+        root.copy-open = false;
+        pop.close();
+    }
+
+    // Single-target by nature: a track list plays the row against its own view, the queue skips to
+    // it. Hidden in multi mode either way, so the host needs no arguments back.
+    callback play-single();
+    // Batch-shaped: single mode emits a 1-element array. One signature for both spares the Rust
+    // handlers a single/batch dispatch branch.
+    callback play-next([int]);
+    callback add-to-queue([int]);
+    // Playlist Detail removes from the open playlist, the queue sheet from the queue.
+    callback request-remove([int] /*track_ids*/);
+    // Take every displayed row, and drop the whole set. No payload either way: the host owns
+    // the set, and the queue's is a different shape from a track list's.
+    callback select-all();
+    callback clear-selection();
+    callback go-to-album(int /*album_id*/);
+    callback go-to-artist(int /*artist_id*/);
+    callback go-to-genre(int /*genre_id*/);
+
+    // **Pinned at the origin, and the zero size is why.** An element with no `x`/`y` in a
+    // non-layout parent is *centred* — Slint generates `(parent.width - self.width) / 2` — so at
+    // zero width the wrapper lands at half the row and carries the popup with it, `at-x` being
+    // measured from here. Set inside the component rather than at each mount: the frame the host
+    // reports `touch.mouse-x` in is the row chrome's, and a third mount would have no way to know
+    // that the offset is its problem.
+    x: 0px;
+    y: 0px;
+    width: 0px;
+    height: 0px;
+
+    // One PopupWindow per row instance — the ListView only instantiates visible rows, so this
+    // stays a screenful of popups whatever the library size. Add-to-Playlist hands off to a picker
+    // dialog rather than scrolling inline.
+    //
+    // **Opened wide enough for the Copy flyout whether or not it opens**, `OverflowMenu`'s
+    // reserve, and the reserve goes on whichever side has room. The menu column stays under the
+    // pointer either way: on the left side the popup opens that much further left.
+    pop := PopupWindow {
+        // On the popup, so it can read its own descendant's layout.
+        property <length> menu-w: ContextMenuMetrics.menu-w(menu-vl.preferred-width);
+        property <length> menu-h: menu-vl.preferred-height;
+        property <length> flyout-h: ContextMenuMetrics.flyout-h(TrackCopyFields.list.length);
+        property <length> reserve: ContextMenuMetrics.reserve;
+        // Off the root's position, which sits outside the popup and so still means the window.
+        property <bool> flyout-left:
+            ContextMenuMetrics.opens-left(root.absolute-position.x + root.at-x, self.menu-w);
+
+        x: root.at-x - (self.flyout-left ? self.reserve : 0px);
+        y: root.at-y;
+        width: self.menu-w + self.reserve;
+        height: max(self.menu-h, self.flyout-h);
+        close-policy: close-on-click-outside;
+
+        // This row alone in single mode, the whole selection in multi. Computed once so every
+        // `clicked` handler reads the same list.
+        property <[int]> effective-ids:
+            root.multi-active ? root.effective-selection : [root.row-id];
+        // Ungated: `show()` builds the popup's body and `close()` drops it, so only the open menu
+        // watches, however many rows mount one.
+        FocusLossWatcher {
+            close => { root.dismiss(); }
+        }
+
+        // First, so every row drawn over it wins its own click and a click on the empty reserve
+        // still closes the menu.
+        PopupDismissCatcher {
+            width: parent.width;
+            height: parent.height;
+            clicked => { root.dismiss(); }
+        }
+
+        PopupSurface {
+            x: pop.flyout-left ? pop.reserve : 0px;
+            y: 0px;
+            width: pop.menu-w;
+            height: pop.menu-h;
+
+            menu-vl := VerticalLayout {
+                padding: ContextMenuMetrics.inset;
+                spacing: 0;
+
+                // Single-row mode keeps "Play", matching row activation. Over a selection the verb
+                // is ambiguous — queue it, or replace the queue with it — so it's dropped; Play
+                // Next and Add to Queue read the same either way and stay.
+                if !root.multi-active: MenuItem {
+                    label: @tr("Play");
+                    icon: "play_arrow";
+                    clicked => {
+                        root.play-single();
+                        root.dismiss();
+                    }
+                }
+                if root.show-queue-actions: MenuItem {
+                    label: root.multi-active
+                        // Translators: `{}` is how many items are selected
+                        ? @tr("Play {} Next", root.multi-count)
+                        : @tr("Play Next");
+                    icon: "queue_play_next";
+                    clicked => {
+                        root.play-next(pop.effective-ids);
+                        root.dismiss();
+                    }
+                }
+                if root.show-queue-actions: MenuItem {
+                    label: root.multi-active
+                        // Translators: `{}` is how many items are selected
+                        ? @tr("Add {} to Queue", root.multi-count)
+                        : @tr("Add to Queue");
+                    icon: "queue_music";
+                    clicked => {
+                        root.add-to-queue(pop.effective-ids);
+                        root.dismiss();
+                    }
+                }
+                if root.show-queue-actions || !root.multi-active: MenuSeparator {}
+
+                if root.favorite-visible && !root.multi-active: FavoriteMenuItem {
+                    is-favorite: root.is-favorite;
+                    clicked => { root.toggle-favorite(); root.dismiss(); }
+                }
+                MenuItem {
+                    label: @tr("New Playlist…");
+                    icon: "add";
+                    clicked => {
+                        // Stash the ids and open the Create dialog, no Rust round-trip. The
+                        // dispatcher's create-playlist branch reads `pending-track-ids` once the
+                        // row exists and adds the tracks in the same call.
+                        Dialog.open-create-playlist(pop.effective-ids);
+                        root.dismiss();
+                    }
+                }
+                // The local picker loads its targets when opened.
+                MenuItem {
+                    label: root.multi-active
+                        // Translators: `{}` is how many items are selected
+                        ? @tr("Add {} to Playlist", root.multi-count)
+                        : @tr("Add to Playlist");
+                    icon: "playlist_add";
+                    clicked => {
+                        root.open-playlist-picker(pop.effective-ids);
+                        root.dismiss();
+                    }
+                }
+
+                MenuSeparator {}
+                MenuItem {
+                    label: @tr("More");
+                    icon: root.more-open ? "expand_less" : "expand_more";
+                    clicked => {
+                        root.more-open = !root.more-open;
+                        root.copy-open = false;
+                    }
+                }
+
+                if root.more-open: MenuSeparator {}
+
+                // Opens the tag editor over the right-clicked row or the whole selection — batch
+                // editing is the point. **Don't set `Dialog.open` here**: `request-edit` fetches
+                // the rows, fills `TagEditor` and flips it on a fresh tick, the recursion-guard
+                // hop `SmartEditor.request-edit` also takes.
+                if root.more-open: MenuItem {
+                    label: root.multi-active
+                        // Translators: `{}` is how many items are selected
+                        ? @tr("Edit Tags for {}", root.multi-count)
+                        : @tr("Edit Tags…");
+                    icon: "edit";
+                    clicked => {
+                        Dialog.open-tag-editor(
+                            root.multi-active
+                                ? @tr("Edit {} Tracks", root.multi-count)
+                                : @tr("Edit Track Information"),
+                            pop.effective-ids,
+                            TagEditor.tab-tags);
+                        root.dismiss();
+                    }
+                }
+
+                // Opens the flyout and closes nothing. Not behind an `if`, the flyout lining up
+                // against its `y`.
+                if root.more-open: MenuSeparator {}
+                copy-row := MenuItem {
+                    label: @tr("Copy");
+                    icon: "content_copy";
+                    submenu: true;
+                    submenu-open: root.copy-open;
+                    submenu-left: pop.flyout-left;
+                    clicked => { root.copy-open = !root.copy-open; }
+                }
+                // Single-target by nature, so hidden over a selection like the cross-tab entries
+                // below. Straight to `Nav`.
+                if root.more-open && !root.multi-active: MenuItem {
+                    label: @tr("Open Containing Folder");
+                    icon: "folder_open";
+                    clicked => {
+                        Nav.reveal-in-folder(root.row-id);
+                        root.dismiss();
+                    }
+                }
+
+                // Hidden over a selection, which may span several albums, and on the detail view
+                // already showing the target. The separator tracks `any-cross-tab-visible` rather
+                // than the album entry alone, so it neither appears by itself nor vanishes when a
+                // row is merely missing its album linkage.
+                if root.more-open && root.any-cross-tab-visible: MenuSeparator {}
+                if root.more-open && root.show-go-to-album: MenuItem {
+                    label: @tr("Go to Album");
+                    icon: "album";
+                    clicked => {
+                        root.go-to-album(root.album-id);
+                        root.dismiss();
+                    }
+                }
+                if root.more-open && root.show-go-to-artist: MenuItem {
+                    label: @tr("Go to Artist");
+                    icon: "person";
+                    clicked => {
+                        root.go-to-artist(root.artist-id);
+                        root.dismiss();
+                    }
+                }
+                if root.more-open && root.show-go-to-genre: MenuItem {
+                    label: @tr("Go to Genre");
+                    icon: "music_note";
+                    clicked => {
+                        root.go-to-genre(root.genre-id);
+                        root.dismiss();
+                    }
+                }
+
+                // The selection group. With no clear button on any list, Clear is the only way
+                // out of a large set other than Escape, and it is gated on this row being *in*
+                // the set: a menu raised on an unselected row acts on that row alone and says
+                // nothing about a set it isn't part of. Select All is ungated, being an offer
+                // rather than a statement about the row. Both go through the host rather than a
+                // global: nine list globals keep their own set and the queue a tenth, and this
+                // component is deliberately told none of them.
+                MenuSeparator {}
+                MenuItem {
+                    label: @tr("Select all");
+                    icon: "select_all";
+                    clicked => {
+                        root.select-all();
+                        root.dismiss();
+                    }
+                }
+                if root.row-selected: MenuItem {
+                    label: @tr("Clear selection");
+                    icon: "close";
+                    clicked => {
+                        root.clear-selection();
+                        root.dismiss();
+                    }
+                }
+
+                // Removes the row, or the whole selection, from whichever list the host is. Two
+                // arms rather than a host-supplied label: `@tr` only resolves literals at codegen,
+                // so a string passed in would ship untranslated.
+                if root.show-remove: MenuSeparator {}
+                if root.view-context == "playlist-detail": MenuItem {
+                    label: root.multi-active
+                        // Translators: `{}` is how many items are selected
+                        ? @tr("Remove {} from Playlist", root.multi-count)
+                        : @tr("Remove from Playlist");
+                    icon: "playlist_remove";
+                    clicked => {
+                        root.request-remove(pop.effective-ids);
+                        root.dismiss();
+                    }
+                }
+                if root.view-context == "queue": MenuItem {
+                    label: root.multi-active
+                        // Translators: `{}` is how many items are selected
+                        ? @tr("Remove {} from Queue", root.multi-count)
+                        : @tr("Remove from Queue");
+                    icon: "playlist_remove";
+                    clicked => {
+                        root.request-remove(pop.effective-ids);
+                        root.dismiss();
+                    }
+                }
+            }
+        }
+
+        // Mounted only while open, so its rows aren't built for every menu.
+        if root.copy-open: MenuFlyout {
+            x: ContextMenuMetrics.flyout-x(pop.flyout-left, pop.menu-w);
+            y: ContextMenuMetrics.flyout-y(copy-row.y, pop.height, pop.flyout-h);
+            height: pop.flyout-h;
+
+            TrackCopyItems {
+                track-ids: pop.effective-ids;
+                copied => { root.dismiss(); }
+            }
+        }
+    }
+}

@@ -1,6 +1,6 @@
-# FBNetodia
+# Feng Bro Music
 
-基于 [Netodia](https://github.com/HELPMEEADICE/Netodia) 的第三方网易云音乐桌面播放器修改版，使用 Rust 和 Slint 构建。
+Feng Bro Music 由 [FBNetodia](https://github.com/CN-XZF/FBNetodia-build) 改版，源自 [Netodia](https://github.com/HELPMEEADICE/Netodia) 的桌面音乐播放器，使用 Rust 和 Slint 构建。完整 Cargo 工作区现已纳入 [`src-build/FBNetodia`](src-build/FBNetodia)，该目录是开发与 Windows CI 共用的源码入口。
 
 ## 功能
 
@@ -12,25 +12,29 @@
 
 音质取决于曲目、会员权限和服务端返回结果。高清臻音与 Hi-Res 是独立档位。真实会员播放和多声道硬件效果需要在本机验证。
 
+## 歌单和平台入口
+
+资料库区分本地与网易云音乐歌单。网易云歌单的曲目只读。符合条件的歌单可请求收藏或取消收藏，真实账号回读仍待验证。本地歌单目前仅接受本机曲目。设置中的 QQ 音乐、酷狗音乐、Spotify、汽水音乐只打开对应官网。详见[平台能力和验证记录](docs/feng-bro-music/platforms.md)。
+
 ## Windows 使用
 
-在本仓库的 [Actions](../../actions/workflows/windows-x64.yml) 中打开成功的运行，在 Artifacts 下载 **FBNetodia-Windows-x64**。完整解压后运行 `FBNetodia.exe`。在播放器中登录自己的网易云音乐账号，在音质菜单选择档位，在设置的播放和输出页面检查实际规格。
+在本仓库的 [Actions](../../actions/workflows/windows-x64.yml) 中打开成功的运行，在 Artifacts 下载 **FengBroMusic-Windows-x64**。完整解压后运行 `FengBroMusic.exe`。在播放器中登录自己的网易云音乐账号，在音质菜单选择档位，在设置的播放和输出页面检查实际规格。
+
+首次启动会检查同一环境的旧版 FBNetodia 或 Netodia 曲库。你可以全新开始，也可以导入本地音乐记录、歌单和部分设置。音乐文件留在原处。新版使用独立的网易云音乐会话，需要重新登录。如果导入时有曲目找不到文件，可以尝试重新定位音乐文件夹。
+
+Windows 正式版默认使用 `%APPDATA%\FengBroMusic`，开发版使用 `%APPDATA%\FengBroMusic-dev`。可用 `FENGBROMUSIC_DATA_DIR` 指定独立资料目录。
 
 GitHub Actions 构建产物有保留期限。正式版本发布后，请优先从 [Releases](../../releases) 下载。请勿上传账号密码或 Cookie。
 
 ## 源码和构建
 
-仓库根目录的 `source-part-00.bin`、`source-part-01.bin`、`source-part-02.bin` 按顺序拼接，即为完整的 `FBNetodia-source.zip`。工作流会核对其 SHA256。
+`source-part-00.bin`、`source-part-01.bin`、`source-part-02.bin` 是保留的原始归档分片，不再作为 CI 的构建输入。工作流直接检出 `src-build/FBNetodia`，并在 Windows x64 MSVC runner 上执行锁定的 workspace metadata、格式、Clippy、测试和 Release 构建步骤。
 
-在 Actions 中选择 **FBNetodia Windows x64 → Run workflow**，即可手动构建 Windows x64 便携版。需要仓库的 Actions 权限。
+在 [Windows x64 工作流](https://github.com/CN-XZF/FBNetodia-build/actions/workflows/windows-x64.yml) 选择 **Run workflow**，再选择含改版代码的分支。需要仓库的 Actions 权限。先核对摘要中的检出 SHA。构建成功后可从 Artifacts 下载 `FengBroMusic-Windows-x64`，保留 7 天。解压后比对 EXE 的 SHA-256，压缩包摘要另列。
 
-在 Windows 本地构建时，先安装 Rust 工具链、Visual Studio C++ 构建工具和 Windows SDK。解压源码后进入 `FBNetodia` 目录，执行：
+[Windows 验收记录与复测方法](docs/feng-bro-music/windows-validation.md)包含基线核对、性能采集命令、万首合成曲库、音频与便携版检查表。[项目进度](docs/feng-bro-music/progress.md)记录各阶段的已测范围及限制。
 
-```powershell
-cargo build --release -p netodia --target x86_64-pc-windows-msvc --locked
-```
-
-程序位于 `target/x86_64-pc-windows-msvc/release/FBNetodia.exe`。源码内的 `rust-toolchain.toml` 指定 Rust 版本。
+`src-build/FBNetodia` 是开发源码工作区，包含 `Cargo.lock`、`vendor/`、`winit/`、隐藏配置、资产和许可文件。Windows x64 的格式检查、测试、编译与便携打包统一由仓库的手动 GitHub Actions 工作流执行；请勿用本地编译结果代替该工作流产物。
 
 ## 来源与许可
 

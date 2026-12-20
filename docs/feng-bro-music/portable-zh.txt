@@ -1,0 +1,11 @@
+Feng Bro Music  |  Windows x64 便携版
+
+1. 将整个 ZIP 解压到新的可写目录，保留 LICENSE 和 licenses 文件夹。
+2. 在解压目录打开 PowerShell，运行 Get-FileHash .\FengBroMusic.exe -Algorithm SHA256 ，将结果与 SHA256.txt 和同一提交的 Actions 摘要逐字核对。若不一致，请停止运行并重新下载。
+3. 双击 FengBroMusic.exe。首次启动可以全新开始，或导入旧曲库记录、歌单和部分设置。音乐文件保留在原处。建议先备份旧资料，导入后检查找不到的文件。
+4. 默认数据目录为 %APPDATA%\FengBroMusic。便携版免安装，资料默认写入当前 Windows 用户目录。需要独立测试时，在 PowerShell 中先设置 $env:FENGBROMUSIC_DATA_DIR 为一个新的绝对目录，再从同一窗口执行 .\FengBroMusic.exe。此变量不隔离系统凭据库。请使用单独的 Windows 测试用户。
+5. 添加本地音乐文件夹，扫描后单击歌曲播放。可在播放详情查看歌词与音质，在设置中选择轻量模式。退出时请从托盘菜单退出，确认程序已结束后再移动文件。
+6. 网易云音乐需要重新登录，实际音质和收藏操作受服务端权限限制。其他四个音乐平台只打开官网。请勿上传 Cookie、密码、资料库或个人日志。
+
+本项目由 FBNetodia 改版，源自 Netodia 及 Kenan Salar 的 Melodia / Tunebirch。
+本程序按 AGPL-3.0-or-later 提供，许可全文见 LICENSE，第三方声明和许可见 licenses。

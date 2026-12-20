@@ -1,0 +1,107 @@
+import { Theme } from "../theme.slint";
+import { Nav, NavEnterFrom } from "../globals/nav.slint";
+import { Search } from "../globals/search.slint";
+import { CloudAccount } from "../settings.slint";
+import { CloudEntityDetail } from "../globals/cloud-entity-detail.slint";
+import { Queue } from "../globals/queue.slint";
+import { SearchBar } from "../components/search-bar.slint";
+import { IconButton } from "../components/icon-button.slint";
+
+export component DesktopToolbar inherits Rectangle {
+    height: Theme.toolbar-height;
+    background: Theme.mantle;
+    private property <bool> overlay: Queue.open || Nav.now-playing-open || CloudEntityDetail.open;
+    private property <int> focus-request: Search.focus-request;
+    changed focus-request => { query.focus-input(); }
+
+    focus-query := Timer {
+        interval: 1ms;
+        triggered => {
+            self.running = false;
+            if (Nav.selected-index == 0) { query.focus-input(); }
+        }
+    }
+
+    function show-search() {
+        if (Queue.open) { Queue.dismiss(); }
+        if (Nav.selected-index != 0 || Nav.now-playing-open || CloudEntityDetail.open) {
+            Nav.pending-enter-from = NavEnterFrom.above;
+            Nav.now-playing-open = false;
+            Nav.selected-index = 0;
+            Nav.persist-selected-index(0);
+            focus-query.running = true;
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.pad-md;
+        padding-right: Theme.pad-md;
+        spacing: Theme.pad-xs;
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: "chevron_left";
+                diameter: Theme.toolbar-button;
+                button-enabled: Nav.can-back || root.overlay;
+                tooltip-text: @tr("Back");
+                clicked => {
+                    if (Queue.open) { Queue.dismiss(); }
+                    else if (CloudEntityDetail.open) { CloudEntityDetail.close(); }
+                    else if (Nav.now-playing-open) { Nav.now-playing-open = false; }
+                    else { Nav.walk-history(true); }
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: "chevron_right";
+                diameter: Theme.toolbar-button;
+                button-enabled: Nav.can-forward && !root.overlay;
+                tooltip-text: @tr("Forward");
+                clicked => { Nav.walk-history(false); }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            query := SearchBar {
+                input-width: 430px;
+                text <=> Search.query;
+                changed input-focused => {
+                    if (self.input-focused) {
+                        Nav.focused-section = -1;
+                        if (Nav.selected-index == 0) { Search.restore-input = true; }
+                    }
+                }
+                placeholder: @tr("Search NetEase Music");
+                blur-trigger: Search.blur-search-tick;
+                edited(t) => {
+                    root.show-search();
+                    Search.failed = false;
+                    Search.debounce-tick-pending += 1;
+                    Search.query-changed(t);
+                }
+                accepted => {
+                    root.show-search();
+                    Search.failed = false;
+                    Search.debounce-tick-applied = Search.debounce-tick-pending;
+                    Search.commit-search(Search.query);
+                }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: "person";
+                diameter: Theme.toolbar-button;
+                tooltip-text: CloudAccount.logged-in ? CloudAccount.account-name : @tr("Sign in");
+                clicked => {
+                    if (Queue.open) { Queue.dismiss(); }
+                    Nav.open-account();
+                }
+            }
+        }
+    }
+}

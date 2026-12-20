@@ -1,0 +1,49 @@
+import { Nav } from "../../globals/nav.slint";
+
+// The route is captured once per list mount. Search owns its outer scroller separately.
+export component ListBookmark {
+    in property <string> view-context;
+    in property <length> offset;
+    in property <length> travel;
+    in property <int> row-count;
+    out property <int> restore-tick;
+    out property <string> restore-id;
+    callback restore(length);
+
+    private property <string> key;
+    private property <length> saved-offset;
+    private property <bool> restoring: true;
+
+    init => {
+        if (root.view-context != "" && root.view-context != "search") {
+            root.key = Nav.track-list-key(root.view-context);
+            root.saved-offset = Nav.track-list-offset(root.key);
+            root.restore-id = Nav.track-list-focus(root.key);
+            timer.running = root.row-count > 0;
+        }
+    }
+
+    changed row-count => {
+        if (root.restoring && root.key != "" && root.row-count > 0) { timer.running = true; }
+    }
+    changed offset => {
+        if (!root.restoring && root.key != "" && root.row-count > 0) {
+            Nav.save-track-list-offset(root.key, root.offset);
+        }
+    }
+
+    public function remember-focus(id: string) {
+        if (root.key != "") { Nav.save-track-list-focus(root.key, id); }
+    }
+
+    timer := Timer {
+        running: false;
+        interval: 1ms;
+        triggered => {
+            self.running = false;
+            root.restore(clamp(root.saved-offset, 0px, root.travel));
+            root.restoring = false;
+            root.restore-tick += 1;
+        }
+    }
+}

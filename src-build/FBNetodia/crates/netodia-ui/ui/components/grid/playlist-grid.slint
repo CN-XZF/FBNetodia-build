@@ -1,0 +1,180 @@
+import { ListView } from "../touch-scroll-view.slint";
+import { Theme } from "../../theme.slint";
+import { PlaylistGridRow } from "../../models.slint";
+import { EntityCard } from "entity-card.slint";
+import { CardCell } from "card-cell.slint";
+import { IconButton } from "../icon-button.slint";
+
+// Virtualized playlist-card grid, `AlbumGrid`'s shape: Rust chunks the flat list
+// into rows of `columns` cards, covers come lazily off the host's
+// `request-cover`, and the host mounts the scrollbar through the `v-*` contract.
+// Only a mounted card evaluates its cover binding, so the model stays pure data.
+export component PlaylistGrid inherits Rectangle {
+    in property <[PlaylistGridRow]> rows;
+    in property <length> card-width: 180px;
+    in property <length> card-height: 226px;
+    in property <length> row-height: 246px;
+    in property <length> gap: 20px;
+    in property <bool> editable: true;
+    // Where this grid was scrolled to last time it was mounted, held by the host because the
+    // detail unmounts it. Restored once the list has a content height to clamp against — a write
+    // before that is dropped and then read back as zero.
+    in-out property <length> scroll-offset: 0;
+    property <bool> restored: false;
+
+    callback open-playlist(string /*NetEase playlist_id*/);
+    // Fired by the card's hover-revealed icons **and** by its right-click menu; the view routes
+    // each one. The two paths are deliberate: the buttons are the discoverable affordance, the
+    // menu is the right-click one, and both land on the same handler.
+    callback delete-playlist(int /*playlist_id*/);
+    callback edit-playlist-artwork(int /*playlist_id*/);
+    callback rename-playlist(int /*playlist_id*/);
+    // Menu-only, having no room on the card: the batch delete and the smart-rules editor.
+    callback delete-playlists([int] /*playlist_ids*/);
+    callback edit-playlist-rules(int /*playlist_id*/);
+    // Bumped by the host once a scheduled decode batch lands; the card's binding reads it so a
+    // `pure` callback re-runs. See `AlbumGrid`.
+    in property <int> covers-generation: 0;
+    pure callback request-cover(string /*artwork_path*/, int /*generation*/) -> image;
+
+    out property <length> v-visible-height: list.visible-height;
+    out property <length> v-viewport-height: list.viewport-height;
+    out property <length> v-offset: -list.viewport-y;
+    callback set-v-offset(length);
+    set-v-offset(o) => { list.viewport-y = -o; }
+
+    list := ListView {
+        vertical-scrollbar-policy: always-off;
+        horizontal-scrollbar-policy: always-off;
+
+        // The remount's scroll restore, taken on the first content height this instance reports:
+        // before that the list clamps `viewport-y` against a page it hasn't measured, and the
+        // write would be lost. `restored` then gates the write-back below, so that clamped zero
+        // can never overwrite the offset the host holds for the next mount.
+        changed viewport-height => {
+            if (!root.restored) {
+                self.viewport-y = -root.scroll-offset;
+                root.restored = true;
+            }
+        }
+        // The wheel, a touchpad pan and the overlay bar all move `viewport-y` and none of them
+        // says so; this is the one place the three become one number.
+        changed viewport-y => {
+            if (root.restored) {
+                root.scroll-offset = -self.viewport-y;
+            }
+        }
+
+        for grid-row in root.rows: Rectangle {
+            min-height: root.row-height;
+            max-height: root.row-height;
+
+            HorizontalLayout {
+                padding-left: root.gap;
+                padding-right: root.gap;
+                spacing: root.gap;
+                alignment: start;
+
+                for playlist in grid-row.playlists: cell := CardCell {
+                    card-width: root.card-width;
+                    card-height: root.card-height;
+                    scope: "playlists";
+                    card-kind: "playlist";
+                    card-id: playlist.id;
+                    card-is-smart: playlist.is_smart;
+
+                    rename => { root.rename-playlist(playlist.id); }
+                    edit-artwork => { root.edit-playlist-artwork(playlist.id); }
+                    edit-rules => { root.edit-playlist-rules(playlist.id); }
+                    delete-cards(ids) => {
+                        if (ids.length > 1) {
+                            root.delete-playlists(ids);
+                        } else {
+                            root.delete-playlist(playlist.id);
+                        }
+                    }
+
+                    card := EntityCard {
+                        card-width: root.card-width;
+                        card-height: root.card-height;
+                        artwork-path: playlist.artwork_path;
+                        cover: root.request-cover(playlist.artwork_path, root.covers-generation);
+                        fallback-icon: "playlist";
+                        // A pronounced zoom on the placeholder, as on the other
+                        // grids; real artwork stays gentle so a cover doesn't
+                        // jitter inside the tile clip on hover.
+                        cover-scale-hover: playlist.artwork_path == "" ? 1.15 : 1.04;
+                        title: playlist.name;
+                        // Each segment translates on its own; the separator is
+                        // punctuation. List responses can omit the total duration;
+                        // do not present an unknown duration as a measured zero.
+                        subtitle: (root.editable ? @tr("Local playlists") : @tr("NetEase Music")) + " · "
+                            + (playlist.track_count > 0
+                            ? @tr("{n} track" | "{n} tracks" % playlist.track_count)
+                                + (playlist.total_duration_ms > 0
+                                    ? " · " + Theme.format-duration(playlist.total_duration_ms) : "")
+                            : @tr("0 tracks"));
+                        badge-icon: playlist.is_smart ? "auto_awesome" : "";
+                        clicked => { root.open-playlist(playlist.remote_id); }
+
+                        selectable: root.editable;
+                        selected: cell.selected;
+                        selection-live: cell.selection-live;
+                        select-clicked(shift, ctrl) => { cell.pick(shift, ctrl); }
+                        // The cell by id rather than `parent`: inside an `EntityCard` mount
+                        // `parent` is the card, not the square the overlay slot draws in, and
+                        // `crates/netodia/tests/entity_card_overlay.rs` bans the word here
+                        // outright rather than trying to tell a position from a write.
+                        context-requested(x, y) => {
+                            if (root.editable) { cell.open-menu(x, y); }
+                        }
+
+                        // The hover-revealed CRUD trio. **The card's slot rather than the card
+                        // itself**: it lived in `EntityCard` once, where every other host raising
+                        // the flag drew all three on top of its own controls.
+                        //
+                        // **Framed off `card.tile-size`, never off `parent`.** These sit in the
+                        // card's overlay square, but a `@children` element resolves names where it
+                        // is *written*, so `parent` here is the `EntityCard` — its full height,
+                        // not the square — and the source reads correctly either way.
+                        show-overlay-actions: root.editable;
+                        overlay-hovered: delete_btn.has-hover
+                            || artwork_btn.has-hover
+                            || name_btn.has-hover;
+
+                        delete_btn := IconButton {
+                            x: Theme.pad-sm;
+                            y: card.tile-size - self.height - Theme.pad-sm;
+                            icon: "delete";
+                            icon-size: 18px;
+                            diameter: 30px;
+                            idle-bg: Theme.floating-chrome-bg;
+                            hover-fg: Theme.danger;
+                            clicked => { root.delete-playlist(playlist.id); }
+                        }
+
+                        artwork_btn := IconButton {
+                            x: card.tile-size - self.width - Theme.pad-sm;
+                            y: Theme.pad-sm;
+                            icon: "image";
+                            icon-size: 18px;
+                            diameter: 30px;
+                            idle-bg: Theme.floating-chrome-bg;
+                            clicked => { root.edit-playlist-artwork(playlist.id); }
+                        }
+
+                        name_btn := IconButton {
+                            x: card.tile-size - self.width - Theme.pad-sm;
+                            y: card.tile-size - self.height - Theme.pad-sm;
+                            icon: "edit";
+                            icon-size: 18px;
+                            diameter: 30px;
+                            idle-bg: Theme.floating-chrome-bg;
+                            clicked => { root.rename-playlist(playlist.id); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

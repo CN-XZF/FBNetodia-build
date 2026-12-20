@@ -1,0 +1,78 @@
+import { Nav } from "../../../globals/nav.slint";
+import { SectionCard } from "../../../components/settings/section-card.slint";
+import { SectionButton } from "../../../components/settings/section-button.slint";
+import { SettingRow } from "../../../components/settings/setting-row.slint";
+import { Theme } from "../../../theme.slint";
+import { SettingsPage } from "../../../globals/settings-page.slint";
+import { LyricsSection } from "../lyrics-section.slint";
+import { NeteaseAccountSection } from "../netease-account-section.slint";
+
+// These links open in the system browser. No account or music data is transferred.
+export component ServicesPage inherits Rectangle {
+    background: transparent;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+
+    private property <string> websites: @tr("Official websites");
+    private property <bool> show-links: SettingsPage.row-visible(@tr("Services"), root.websites,
+        "QQ音乐 QQ Music 酷狗音乐 Kugou Spotify 汽水音乐 Qishui", SettingsPage.search-query);
+    out property <bool> has-matches: lyrics.has-matches || account.has-matches || root.show-links;
+
+    // See `library-page.slint` for why the cards live in columns that place
+    // themselves.
+    GridLayout {
+        spacing: Theme.pad-lg;
+
+        VerticalLayout {
+            row: SettingsPage.grid-row(0); col: SettingsPage.grid-col(0);
+            alignment: start;
+            spacing: Theme.pad-lg;
+
+            account := NeteaseAccountSection { tab-name: @tr("Services"); }
+            if root.show-links: SectionCard {
+                title: root.websites;
+                SettingRow {
+                    icon: "link";
+                    label: "QQ音乐";
+                    description: "y.qq.com · " + @tr("Website only. No in-app sign-in or sync.");
+                    SectionButton {
+                        label: @tr("Open in browser");
+                        primary: false;
+                        clicked => { Nav.open-platform(0); }
+                    }
+                }
+                SettingRow {
+                    icon: "link";
+                    label: "酷狗音乐";
+                    description: "www.kugou.com · " + @tr("Website only. No in-app sign-in or sync.");
+                    SectionButton {
+                        label: @tr("Open in browser");
+                        primary: false;
+                        clicked => { Nav.open-platform(1); }
+                    }
+                }
+                SettingRow {
+                    icon: "link";
+                    label: "Spotify";
+                    description: "open.spotify.com · " + @tr("Website only. No in-app sign-in or sync.");
+                    SectionButton {
+                        label: @tr("Open in browser");
+                        primary: false;
+                        clicked => { Nav.open-platform(2); }
+                    }
+                }
+                SettingRow {
+                    icon: "link";
+                    label: "汽水音乐";
+                    description: "www.douyin.com/qishui · " + @tr("Website only. No in-app sign-in or sync.");
+                    SectionButton {
+                        label: @tr("Open in browser");
+                        primary: false;
+                        clicked => { Nav.open-platform(3); }
+                    }
+                }
+            }
+            lyrics := LyricsSection { tab-name: @tr("Services"); }
+        }
+    }
+}

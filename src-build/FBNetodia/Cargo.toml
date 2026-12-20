@@ -1,0 +1,437 @@
+# Virtual: every package is a member under `crates/`, the binary included. Nothing to
+# select means cargo selects them all, so a bare `cargo test` is the whole workspace and
+# `default-members` stays absent — narrowing it would drop every other member's test
+# targets out of `--all-targets`.
+#
+# `winit` carries its own `[workspace]`; excluding it survives an upstream re-sync that
+# drops that table.
+[workspace]
+# Spelled out because a virtual root infers nothing from its members: with a `[package]`
+# here, edition 2024 implied resolver 3, and dropping that table silently fell back to
+# resolver 1, which unifies features across build-dependencies and target-specific deps
+# that 2024 keeps apart. Cargo warns, and a warning on a `metadata` call is not something
+# the gate reads.
+resolver = "3"
+members = ["crates/*"]
+exclude = ["winit", "vendor/i-slint-renderer-femtovg"]
+
+# Inherited by every package. Release CI prepares this version from the tag;
+# `build-{rpm,appimage,tarball}.sh` read this table's first `version = `, so it stays first.
+[workspace.package]
+version = "0.1.11"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+# Lockstep with `rust-toolchain.toml` and `clippy.toml`'s `msrv`.
+rust-version = "1.97"
+# Shared package metadata so workspace members inherit the canonical project URLs.
+repository = "https://github.com/HELPMEEADICE/Netodia"
+homepage = "https://github.com/HELPMEEADICE/Netodia"
+
+# Every dependency is declared here rather than in the member that uses it, and the
+# reason is the one `slint` taught: a drifted version resolves two copies of a crate
+# and the build dies in a wall of `expected slint::Weak, found slint::Weak`. Members
+# take `<dep>.workspace = true` and decide nothing.
+#
+# Grouped by what the dependency is for, and a feature list is wrapped once the line
+# outgrows the 100 columns `rustfmt.toml` holds the Rust tree to.
+[workspace.dependencies]
+# UI
+# `raw-window-handle-06` parents the rfd pickers; `unstable-winit-030` exposes
+# `WinitWindowAccessor` for `drag_window()` and `WindowEvent::Resized` (slint-ui#2521,
+# #6273, #4817); `renderer-femtovg` because the software renderer can't clip to
+# `border-radius` (slint#4176).
+slint = { version = "1.16.1", default-features = false, features = [
+    "std",
+    "backend-default",
+    "accessibility",
+    "compat-1-2",
+    "raw-window-handle-06",
+    "unstable-winit-030",
+    "renderer-femtovg",
+] }
+# Must match the `slint` version above; the pair is declared adjacently for that.
+# So must `slint-tr-extractor`: `scripts/update-translations.sh` reads the version off the
+# `slint = { version = … }` line and refuses an extractor that doesn't match it.
+slint-build = "1.16.1"
+i-slint-renderer-femtovg = { version = "=1.16.1", default-features = false }
+
+# Async runtime / synchronisation
+tokio = { version = "1.53.3", features = [
+    "rt-multi-thread",
+    "macros",
+    "sync",
+    "time",
+    "fs",
+    "process",
+] }
+tokio-util = { version = "0.7.19", features = ["rt"] }
+async-compat = "0.2.5"
+parking_lot = "0.12.5"
+# `StreamExt` over a response body, so neither the updater's download nor a capped read
+# collects the whole asset; `future::join_all` where a view fans out over its rows.
+futures-util = { version = "0.3.33", default-features = false, features = ["std"] }
+
+# Database
+# `macros` stays despite every query going through runtime `query_as`, because
+# `sqlx::migrate!` is re-exported only under `all(macros, migrate)`.
+# SQLx 0.9.0 caps libsqlite3-sys below 0.38; RUSTSEC-2026-0459 requires >=0.39.
+# Pin upstream's compatible driver until a crates.io release allows the patched SQLite.
+sqlx = { version = "0.9.0", git = "https://github.com/launchbadge/sqlx", rev = "987b8c5a74b6da8b71da6b5549925a7f6e59aac9", default-features = false, features = [
+    "runtime-tokio",
+    "sqlite",
+    "migrate",
+    "derive",
+    "macros",
+] }
+
+# Audio
+# The device stream `player::playback::output` opens, and the `ErrorKind`s
+# `player::playback::stream_health` classifies; with rodio gone (#90) it is the whole
+# output dependency. 0.18 is a floor: `tasks::audio_health` reads device loss off
+# `DeviceNotAvailable`, which the ALSA host only began reporting there, and
+# `output::device`'s ladder assumes its paused-until-`play()` streams.
+cpal = "0.18.2"
+# Everything decodes here, and deliberately against a newer Symphonia than the 0.5
+# rodio pinned: 0.5 picks a demuxer off a two-byte marker and hands an MPEG-2 ADTS
+# stream to the MP3 demuxer, where 0.6 scores candidates against the frames that
+# follow. The feature list covers the formats `utils::audio_ext::AUDIO_EXTENSIONS`
+# ingests: a gap is a format the scanner offers
+# and nothing plays.
+symphonia = { version = "0.6.1", default-features = false, features = [
+    # The ADTS demuxer as well as the codec.
+    "aac",
+    "alac",
+    "flac",
+    # Also fragmented MP4, reachable only with the playlist's init segment spliced in
+    # front: a media segment opens with `styp`/`moof` and this wants `ftyp` then `moov`.
+    "isomp4",
+    "mkv",
+    # Wider than `mp3`, same crate: Layer I and II have no extension of their own and
+    # arrive as an `.mka` track or an `.mp3` whose frame headers say so.
+    "mpa",
+    "ogg",
+    "vorbis",
+    "wav",
+    "aiff",
+    "caf",
+    "pcm",
+    # The RIFF demuxer resolves both ADPCM wave formats to codec types that would
+    # otherwise have no decoder. Doesn't reach `.aifc` ADPCM, which the AIFC common
+    # chunk rejects before any codec is looked up.
+    "adpcm",
+    # A file or mount that opens with a tag, which the probe chains past.
+    "id3v1",
+    "id3v2",
+] }
+# Symphonia ships no Opus decoder and no feature for one, so `player::source::opus` is a
+# registration into `decode::CODECS` over this. Pure Rust with no dependencies and no
+# `build.rs`: the libopus adapter would put CMake and a vendored C build in ten release slots
+# for a decoder that measured no better here.
+opus-pure = "0.2.1"
+# The graphic EQ cascades this crate's `Type::PeakingEQ` filters. `DirectForm1` keeps
+# its delay line across a coefficient swap, so a slider drag injects no transient.
+biquad = "0.6.0"
+# Over the `rustfft` it wraps: a real input yields N/2+1 bins from a half-length
+# transform, and its reusable scratch is what lets the per-frame analysis allocate
+# nothing.
+realfft = "3.5.0"
+
+# Library scan and indexing
+# 0.25 is a floor: `ItemKey::R128{Track,Album}Gain` is what lets an Opus file's loudness tag reach
+# `media::ingest::metadata` through the same `ItemKey` path as every other format's. Below it the
+# key is unmapped, and `VorbisComments::split_tag` leaves an unmapped key in the remainder, which
+# never becomes part of the `TaggedFile` a scan reads.
+lofty = "0.25.4"
+walkdir = "2.5"
+notify = "8.2.0"
+notify-debouncer-full = "0.7.0"
+rayon = "1.12"
+blake3 = "1.8.5"
+natord = "1.0.9"
+# Accent folding, so filter boxes narrow on the same spellings `tracks_fts`'s
+# `remove_diacritics 2` tokenizer does.
+unicode-normalization = "0.1.25"
+
+# Lyrics romanization
+# The universal romanizer. Its dictionaries compile to a zero-copy `rkyv` archive read in
+# place out of `.rodata`, so they cost binary size rather than heap and nothing is parsed
+# at startup.
+uroman = "0.7.0"
+# In front of it for Japanese, which uroman reads as Mandarin: kanji and hanzi are the
+# same codepoints and uroman carries no Japanese readings at all. GPL-3.0, which an
+# AGPL-3.0-or-later binary may link (GPLv3 §13); the combination stays AGPL.
+kakasi = "0.1.0"
+# Whether a line is worth romanizing at all is the Unicode `Script` property, which moves
+# every Unicode release. A hand-rolled range table is the copy that goes stale.
+unicode-script = "0.5.8"
+
+# Images and colour
+# The superset of what a lofty picture's MIME type can name and what the cover
+# pickers accept, which `media::image::artwork`'s `STORED_EXTENSIONS` is written
+# against.
+image = { version = "0.25.10", default-features = false, features = [
+    "jpeg",
+    "png",
+    "webp",
+    "gif",
+    "bmp",
+    "tiff",
+] }
+# `image`'s resamplers go through `get_pixel`; this is the same convolution over the
+# flat slice with SIMD. It carries `unsafe` internally, which `unsafe_code = "deny"`
+# can't reach; `media::image::image_decode::resize_rgb8` is the only place it is named.
+fast_image_resize = { version = "6.1.0", features = ["image"] }
+# Scale-on-decode, which `image`'s JPEG path can't reach (`zune-jpeg` picks reduced
+# IDCTs by coefficient content, not by request). Every tier draws a cover far smaller
+# than the store holds; `image_decode::decode_capped_to` falls back to `image`.
+jpeg-decoder = "0.3.2"
+# Material 3 dynamic colour. Its `image`/`serde`/`libm` features stay off; we feed
+# it quantized pixel data ourselves.
+material-colors = "0.4.2"
+# The backdrop's quantizer, beside rather than instead of the one above: median-cut
+# over a fixed histogram answers "what is this cover mostly made of" in a fraction of
+# a millisecond, where Celebi's k-means costs tens on photographic art.
+color-thief = "0.2.2"
+
+# HTTP (Deezer artist images and online lyrics)
+reqwest = { version = "0.13.5", default-features = false, features = [
+    "form",
+    "json",
+    "query",
+    "blocking",
+    "rustls",
+    "stream",
+    "system-proxy",
+] }
+# Direct NetEase protocol primitives. Keep cryptographic operations in the network tier.
+aes = "0.8.4"
+aes-gcm = "0.10.3"
+base64 = "0.22.1"
+md-5 = "0.11.0"
+num-bigint = "0.4.6"
+hmac = "0.13.0"
+sha2 = "0.11.0"
+x25519-dalek = "3.0.0"
+flate2 = "1.1.10"
+keyring = { version = "3.6.3", features = ["windows-native", "sync-secret-service", "crypto-rust"] }
+qrcode = { version = "0.14.1", default-features = false }
+# Serde / config
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+jiff = "1.0.1"
+dirs = "6.0.0"
+
+# Logging / errors
+log = "0.4.33"
+# Replaced `env_logger` when logs had to reach a file: the only candidate with size
+# and age rotation in one criterion and no background thread. `colors` pulls
+# `nu-ansi-term`, the only crate the swap adds against thirteen it retires.
+flexi_logger = { version = "0.32.0", default-features = false, features = ["colors"] }
+thiserror = "2.0.19"
+
+# Updater
+# `minisign-verify` is zero-dep and verify-only. `semver` powers `is_upgrade()`, so a
+# rolled-back `latest.json` reports `UpToDate` where string equality would downgrade.
+minisign-verify = "0.2.5"
+semver = "1.0.28"
+
+# OS integrations
+rfd = "0.17.2"
+# Hands a path to the OS default handler, for "Open Containing Folder".
+open = "5.4.0"
+# The single-instance socket: one abstraction over a Linux abstract unix socket and
+# a Windows named pipe, whose *server* half would otherwise be `CreateNamedPipeW`, an
+# FFI site no Linux runner compiles. `tokio` would pull `tokio/net`, left off above.
+interprocess = "2.4.3"
+
+# Utilities
+rand = "0.10.2"
+lru = "0.18.2"
+# Atomic file writes (settings/queue/search-history persistence)
+tempfile = "3.27.0"
+# Several playlists export as one archive of `.m3u8` files. Deflate is the one method an
+# archive zipped elsewhere reliably uses; the defaults add AES, bzip2, lzma, xz, zstd,
+# PPMd and zopfli for nothing we write or expect to read. `deflate-flate2` names no
+# backend of its own: `lofty` already builds `flate2` with its pure-Rust one, and a tree
+# that lost that would fail to compile rather than misbehave.
+zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2"] }
+# Test-only: the rules pin expands each `.claude/rules` `paths:` glob.
+glob = "0.3.4"
+# Test-only: the translations pin reads the bundled faces' character maps. Slint's compiler
+# already builds this release, and a character lookup needs none of its features.
+ttf-parser = { version = "0.25.1", default-features = false }
+
+# Platform-specific, each declared under a `[target.'cfg(…)']` table in the member that
+# takes it: a call site gated wider than its dependency fails to resolve on the platforms
+# the gap leaves uncovered.
+
+# Linux
+# Do NOT enable the `tokio` feature: cargo unifies it onto Slint's accesskit_unix →
+# atspi → zbus chain, whose a11y thread has no tokio context and panics at startup.
+# Always-on-top uses `zbus::blocking::*` inside `spawn_blocking`; MPRIS serves on a
+# blocking connection and signals from a thread of its own.
+zbus = "5.18.0"
+# Linux tray (StatusNotifierItem, no GTK); Windows/macOS take `tray-icon` below.
+# Defaults off: ksni's default `tokio` feature turns on `zbus/tokio` and walks into
+# the footgun above. `async-io` is mandatory (`compat` won't compile without an
+# executor feature) and matches accesskit's.
+ksni = { version = "0.3.6", default-features = false, features = ["blocking", "async-io"] }
+# Two glibc-only knobs, cfg-gated at their call sites since musl has neither:
+# `mallopt` caps the per-thread arenas and pins the mmap/trim thresholds, which
+# otherwise ratchet up until nothing returns to the kernel, and `malloc_trim` hands
+# retained pages back.
+libc = "0.2.189"
+
+# Windows
+# Shell thumbnail toolbar and window subclassing, plus the DWM cover preview and the
+# DPI-sized alpha glyphs on its buttons.
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+# `MoveFileExW(MOVEFILE_DELAY_UNTIL_REBOOT)` in `updater/install/swap.rs`, for when
+# `Netodia.exe.old` is still loaded, `GetUserDefaultLocaleName`, the DWM accent
+# values `window_border` reads out of the registry, and the exclusive output's
+# WASAPI error codes and MMCSS registration. Declarations from here rather than a
+# hand-rolled `extern` block only review can keep true.
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Storage_FileSystem",
+    "Win32_Graphics_Dwm",
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Media_Audio",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+] }
+# `canonicalize` returns the extended-length form (`\\?\C:\...`), which lands in
+# `folders.path` and then fails to match the plain paths `read_dir` yields, greying
+# Browse rows out as disk-only. Reached through `utils::canonicalize_path`.
+dunce = "1.0.5"
+# Embeds the `ICON` resource so the taskbar and Explorer entries aren't the generic
+# placeholder. `wix/main.wxs` reads the same `assets/netodia.ico`.
+winresource = "0.1.31"
+
+# Windows and macOS
+# Defaults off to drop `gtk` and `libxdo`, the Linux paths `ksni` covers. The icon is
+# created on the main thread, its menu events pumped from Slint's winit loop.
+tray-icon = { version = "0.24.2", default-features = false }
+# SMTC and `MediaPlayer`. Linux serves MPRIS over `zbus` instead: souvlaki's `Position`
+# is whatever it was last pushed, and each push re-announces the playback status.
+souvlaki = "0.8.3"
+
+[workspace.lints.rust]
+unused = { level = "warn", priority = -1 }
+unsafe_code = "deny"
+rust_2024_compatibility = { level = "warn", priority = -1 }
+# Deliberately NOT enabling 1.97's `dead_code_pub_in_binary`: a test harness is
+# itself an executable, so under `--all-targets` every `pub` item reachable only
+# from `main.rs` reads as dead and the whole library API gets flagged.
+
+[workspace.lints.clippy]
+correctness = { level = "deny", priority = -1 }
+suspicious  = { level = "deny", priority = -1 }
+complexity  = { level = "warn", priority = -1 }
+perf        = { level = "deny", priority = -1 }
+style       = { level = "warn", priority = -1 }
+pedantic    = { level = "warn", priority = -1 }
+
+unwrap_used   = "deny"
+expect_used   = "warn"
+panic         = "warn"
+todo          = "warn"
+unimplemented = "warn"
+dbg_macro     = "warn"
+print_stdout  = "warn"
+print_stderr  = "warn"
+
+await_holding_lock        = "deny"
+await_holding_refcell_ref = "deny"
+mutex_atomic              = "warn"
+rc_mutex                  = "warn"
+# A restriction lint, so off unless named; `clippy.toml` holds its threshold.
+cognitive_complexity      = "warn"
+
+module_name_repetitions = "allow"
+must_use_candidate      = "allow"
+missing_errors_doc      = "allow"
+missing_panics_doc      = "allow"
+similar_names           = "allow"
+
+unnecessary_literal_unwrap  = "warn"
+field_reassign_with_default = "warn"
+unnecessary_min_or_max      = "warn"
+useless_vec                 = "warn"
+io_other_error              = "warn"
+
+# winit 0.30.13 has no `wl_data_device` handling, so `WindowEvent::DroppedFile` fires
+# everywhere but Wayland (rust-windowing/winit#1881). `winit/` is that tag plus 3
+# commits reaching `ui::window_chrome::winit_filter`, cfg-gated to Linux and in-tree
+# so a fresh clone and every CI runner build identically. Delete both once upstream
+# lands native Wayland DnD.
+[patch.crates-io]
+winit = { path = "winit" }
+# accesskit_unix 0.18.0 aborts the process when the AT-SPI bus is unreachable: its
+# `run_event_loop` error is `unwrap()`ed, and `panic = "abort"` turns that into SIGABRT
+# before the first window. A session whose a11y socket was removed still advertises its
+# dead path from `org.a11y.Bus`, so the connect fails with ENOENT and the player dies.
+# In-tree, like `winit`, so the fix travels with the source; delete it if a release
+# carries the error down instead of unwrapping it.
+accesskit_unix = { path = "vendor/accesskit_unix" }
+# Slint 1.16.1 copies embedded fonts into the heap when it registers them.
+# Keep their static storage shared until upstream renders with the original bytes.
+i-slint-renderer-femtovg = { path = "vendor/i-slint-renderer-femtovg" }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+# DWARF is most of the size win; symbols stay because `strip = true` leaves panic
+# backtraces as raw hex, useless in the crash reports users attach.
+strip = "debuginfo"
+
+# The generated Slint unit is about half of `.text`, and almost none of it is arithmetic:
+# it is component construction, item trees and property wiring, where the cost is the
+# pages a mount has to fault in rather than the instructions retired. Optimized for size
+# rather than speed for that reason, and named rather than globbed because the decoders
+# and the DSP are the opposite case and share this profile.
+#
+# **A per-package `opt-level` survives `lto = "fat"`**, which is the half worth knowing: the
+# whole-program pass re-optimizes everything together, but the `optsize` attribute rustc
+# stamps per function is carried into it, and the generated unit came out close to half the
+# size it was. What it does not buy is proportionally less *resident* code, residency being
+# a question about which pages are touched rather than how many exist.
+#
+# The cost to re-check if this ever moves is frame time, not throughput: some of what this
+# sizes down is property-binding evaluation, which runs per frame rather than at mount.
+[profile.release.package.netodia-ui]
+opt-level = "z"
+
+# HTTP request handling, desktop integration and lyrics transliteration are driven by requests
+# or state changes. Favor smaller code there, with the release default for the renderer, playback,
+# codecs and database.
+[profile.release.package.netodia-net]
+opt-level = "s"
+
+[profile.release.package.netodia-integrations]
+opt-level = "s"
+
+[profile.release.package.reqwest]
+opt-level = "s"
+
+[profile.release.package.hyper]
+opt-level = "s"
+
+[profile.release.package.hyper-util]
+opt-level = "s"
+
+[profile.release.package.uroman]
+opt-level = "s"
+
+[profile.release.package.kakasi]
+opt-level = "s"
+
+# The `"*"` glob excludes workspace members, so this never reaches `netodia-ui`,
+# which is also the build-memory peak the CI `CARGO_BUILD_JOBS` cap holds down.
+[profile.dev.package."*"]
+debug = 0
+opt-level = 3
+
+[profile.dev]
+debug = "line-tables-only"

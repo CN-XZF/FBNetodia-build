@@ -1,0 +1,368 @@
+import { Theme } from "../theme.slint";
+import { Nav, NavEnterFrom } from "../globals/nav.slint";
+import { Player } from "../globals/player.slint";
+import { SourceMetaLink } from "../components/now-playing/source-meta-link.slint";
+import { Queue } from "../globals/queue.slint";
+import { WindowChrome } from "../globals/shell.slint";
+import { Settings } from "../settings.slint";
+import { IconButton } from "../components/icon-button.slint";
+import { MetaChip } from "../components/meta-chip.slint";
+import { SourceArtwork } from "../components/now-playing/source-artwork.slint";
+import { SeekRow } from "../components/now-playing/seek-row.slint";
+import { VolumePopup } from "../components/now-playing/volume-popup.slint";
+import { OverflowMenu } from "../components/now-playing/overflow-menu.slint";
+import { PlayButton } from "../components/now-playing/play-button.slint";
+import { QualityChip } from "../components/quality-chip.slint";
+import { SignalPathUi } from "../globals/signal-path.slint";
+
+export component NowPlayingBar inherits Rectangle {
+    // Pinned with min/max and no stretch so the parent always reserves this slot —
+    // without it a short window hands the height to the taller layout above and the bar
+    // disappears below the visible edge. The pair rather than `height`, which Slint
+    // won't let sit beside a `min-height`.
+    out property <length> cover-x: origin.absolute-position.x;
+    out property <length> cover-y: origin.absolute-position.y;
+    out property <length> cover-edge: origin.width;
+    out property <image> cover-image: origin.row-cover;
+    in property <float> art-fade: 1;
+    min-height: Theme.now-playing-h;
+    max-height: Theme.now-playing-h;
+    vertical-stretch: 0;
+    background: WindowChrome.mantle;
+
+    // Written imperatively from `changed width`, so the child intrinsic sizes derived
+    // from it — tile, button diameters, padding — don't bind to `root.width` and form a
+    // `layoutinfo-h` loop in the parent layout.
+    property <length> bar-w: 1100px;
+    changed width => { self.bar-w = self.width; }
+
+    // **The mount seed the mirror owes.** `changed` doesn't fire when the first layout
+    // settles directly on the final value, so a window opened at its final size never
+    // corrects the seed above. Every consumer is a `clamp` that saturates long before
+    // it, which is why this went unnoticed — at ordinary widths the stale seed and the
+    // real width agree, and only a narrow window diverges and keeps wide-window padding
+    // until something resizes it.
+    Timer {
+        interval: 1ms;
+        triggered => {
+            root.bar-w = root.width;
+            self.running = false;
+        }
+    }
+
+    // One clamp for every standard button in the bar. Inline it lived at a dozen call
+    // sites; cached here, Slint evaluates it once per `bar-w` change rather than once
+    // per use.
+    out property <length> btn-d: clamp(root.bar-w * 0.05, 28px, 36px);
+    out property <length> btn-icon-d: clamp(root.bar-w * 0.03, 18px, 20px);
+
+    // The overflow trigger is **always** mounted: it permanently houses the
+    // playback-speed flyout, which is never shown inline, and additionally collects
+    // whatever the user routed to it through `Settings.overflow-*`.
+
+    // No divider here: the content panel's own bottom border draws the seam, so it
+    // follows the panel's rounded corners cleanly.
+
+    // Each section wraps in a centring `VerticalLayout`, so its content sits centred
+    // against the bar height whatever its intrinsic size — the sidebar's row pattern.
+    if root.bar-w < 560px: SeekRow {
+        x: Theme.pad-sm;
+        y: 0px;
+        width: parent.width - 2 * Theme.pad-sm;
+        height: 22px;
+        seam-mask-color: WindowChrome.mantle;
+    }
+    HorizontalLayout {
+        padding-top: root.bar-w < 560px ? 22px : 0px;
+        padding-left: clamp(root.bar-w * 0.02, 10px, 16px);
+        padding-right: clamp(root.bar-w * 0.02, 10px, 16px);
+        spacing: clamp(root.bar-w * 0.015, 6px, 12px);
+        alignment: stretch;
+
+        // A Rectangle rather than a layout so it can clip bidi overflow, and the inner text
+        // column takes `horizontal-stretch: 1` so `overflow: elide` fires at all — the
+        // `track-list-row.slint` title-cell pattern. The background target toggles the full-screen
+        // view; artist and album links above it have their own targets.
+        track-info-cell := Rectangle {
+            width: root.bar-w < 440px ? 40px : clamp(root.bar-w * 0.25, 100px, 276px);
+            // Redundant, but spelled out beside the columns below that genuinely need it.
+            horizontal-stretch: 0;
+            clip: true;
+
+            // The `IconButton` press wobble, driving **both** the hover fill and the content
+            // wrapper so the two contract together toward the cell's centre rather than both
+            // anchoring left. **Only the factor is animated** — the cell re-clamps as `bar-w`
+            // changes, so easing the derived sizes would wobble on every resize tick.
+            // The cell opens the full view for a loaded track.
+            property <bool> has-source: Player.vm.has_track;
+
+            property <float> press-scale: !Theme.lightweight && track-info-touch.pressed && track-info-cell.has-source
+                ? 0.99
+                : 1.0;
+            animate press-scale {
+                duration: track-info-touch.pressed ? 100ms : Theme.dur-med;
+                easing: cubic-bezier(0.34, 1.56, 0.64, 1);
+            }
+
+            track-info-touch := TouchArea {
+                mouse-cursor: track-info-cell.has-source ? pointer : default;
+                enabled: track-info-cell.has-source;
+                clicked => {
+                    Nav.pending-enter-from = NavEnterFrom.above;
+                    Nav.now-playing-open = !Nav.now-playing-open;
+                }
+
+                // A low-alpha accent fill behind the content. The vertical inset keeps it
+                // off the bar's top and bottom edges, so it reads as a discrete button
+                // rather than a full-height swap; the x/y recentring is what makes it pulse
+                // in place instead of drifting toward a corner.
+                Rectangle {
+                    width: parent.width * track-info-cell.press-scale;
+                    height: (parent.height - 12px) * track-info-cell.press-scale;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: Theme.radius-md;
+                    background: track-info-touch.has-hover && track-info-cell.has-source
+                        ? Theme.accent.with-alpha(0.12)
+                        : transparent;
+                    animate background { duration: Theme.dur-fast; easing: ease-in-out; }
+                }
+
+                // Shares `press-scale` with the fill, so the row inside contracts toward the
+                // cell's centre. Without the wrapper, scaling per element anchors each to
+                // its own left edge and the block collapses leftward instead of pulsing.
+                Rectangle {
+                    width: parent.width * track-info-cell.press-scale;
+                    height: parent.height * track-info-cell.press-scale;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+
+                    HorizontalLayout {
+                        // Nests the content inside the hover fill, which spans the wrapper's
+                        // full width — without it the tile sits flush against its edge.
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: clamp(root.bar-w * 0.015, 6px, 10px);
+                        alignment: start;
+
+                        VerticalLayout {
+                            alignment: center;
+                            origin := SourceArtwork {
+                                fade: root.art-fade;
+                                tile-size: clamp(root.bar-w * 0.07, 36px, Theme.cover-max);
+                                // The frame stays fixed; the cover scales within it.
+                                cover-scale: !Theme.lightweight && track-info-touch.has-hover && track-info-cell.has-source
+                                    ? 1.15
+                                    : 1.0;
+                            }
+                        }
+
+                        if root.bar-w >= 440px: VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+
+                            VerticalLayout {
+                                spacing: 2px;
+
+                                // Both lines come off `Player`, which adds the LRM that keeps elide's
+                                // `…` on the right edge for RTL scripts.
+                                Text {
+                                    text: Player.source-title;
+                                    color: Theme.text;
+                                    font-size: Theme.font-size-md;
+                                    font-weight: 600;
+                                    overflow: elide;
+                                }
+                                SourceMetaLink {
+                                    text: Player.source-subtitle;
+                                    link-enabled: Player.can-open-source-artist;
+                                    activated => { Player.open-source-artist(); }
+                                    idle-color: Theme.text;
+                                    hover-color: Theme.accent;
+                                    font-size: 11px;
+                                    overflow: elide;
+                                }
+                                if root.bar-w >= Theme.compact-player: SourceMetaLink {
+                                    // The album for a track.
+                                    text: Player.source-tertiary;
+                                    link-enabled: Player.can-open-source-album;
+                                    activated => { Player.open-source-album(); }
+                                    // All three lines are `Theme.text`; size and weight are
+                                    // what separate them. Artist and album were `subtext0`
+                                    // and `overlay1` — the latter isn't even a text rung —
+                                    // which put the album two steps under the title in a
+                                    // bar this short.
+                                    idle-color: Theme.text;
+                                    hover-color: Theme.accent;
+                                    font-size: 11px;
+                                    overflow: elide;
+                                    visible: Player.source-tertiary != "";
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+        }
+
+        // Transport. A `VerticalLayout` defaults to stretch 1, so without the explicit 0
+        // this column absorbs a share of the bar's surplus as dead padding around the
+        // button row and starves the slider — the only section that should grow.
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+
+            HorizontalLayout {
+                spacing: Theme.pad-xs;
+                alignment: center;
+
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: "chevron_left";
+                        press-shrink: true;
+                        diameter: root.btn-d;
+                        icon-size: root.btn-icon-d;
+                        button-enabled: Player.vm.has_previous;
+                        hold-delay: Player.scan-hold;
+                        repeat-interval: Player.scan-interval;
+                        tooltip-text: Player.previous-tooltip;
+                        clicked => { Player.previous(); }
+                        held(step) => { Player.scan-step(-1, step); }
+                    }
+                }
+
+                // Disc geometry, hover and press scale, tooltip, the hold ring and the
+                // optional Equalizer overlay all live inside `PlayButton`. The glyph is
+                // punched out in the bar's own fill.
+                VerticalLayout {
+                    alignment: center;
+                    PlayButton {
+                        wrapper-d: clamp(root.bar-w * 0.055, 30px, 38px);
+                        icon-size: clamp(root.bar-w * 0.025, 14px, 20px);
+                        icon-color: WindowChrome.mantle;
+                        is-playing: Player.vm.is_playing;
+                        is-stopped: Player.stopped-at-top;
+                        animation-mode: Settings.play-button-animation-idx;
+                        hold-delay: Player.stop-hold;
+                        clicked => { Player.play-pause(); }
+                        held => { Player.stop(); }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: "chevron_right";
+                        press-shrink: true;
+                        diameter: root.btn-d;
+                        icon-size: root.btn-icon-d;
+                        button-enabled: Player.vm.has_next;
+                        hold-delay: Player.scan-hold;
+                        repeat-interval: Player.scan-interval;
+                        tooltip-text: Player.next-tooltip;
+                        clicked => { Player.next(); }
+                        held(step) => { Player.scan-step(1, step); }
+                    }
+                }
+            }
+        }
+
+        // Elapsed, slider, total. The inner row keeps the default `alignment: stretch`,
+        // which is what lets the slider's own stretch factor expand it.
+        if root.bar-w >= 560px: VerticalLayout {
+            alignment: center;
+            min-width: 140px;
+            horizontal-stretch: 2;
+
+            // The bar's own fill as the mask, so it disappears against it focused or not.
+            SeekRow {
+                seam-mask-color: WindowChrome.mantle;
+            }
+        }
+
+        // Pinned like the transport column, so a button routed into the overflow menu
+        // frees its space *to the slider* rather than into padding here.
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+
+            HorizontalLayout {
+                spacing: clamp(root.bar-w * 0.005, 0px, 2px);
+                alignment: end;
+
+                // `if` rather than `visible: false`, so a button moved into the overflow
+                // menu vacates its layout slot instead of leaving a hole. The chip's padding
+                // stands in for the gap this row's spacing is too tight to give it.
+                if SignalPathUi.chip-shown && !(Settings.overflow-quality || root.bar-w < Theme.compact-player): VerticalLayout {
+                    alignment: center;
+                    padding-right: Theme.pad-sm;
+                    QualityChip { }
+                }
+                if !(Settings.overflow-repeat || root.bar-w < Theme.compact-player): VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: Player.playback-mode-icon;
+                        hover-fg: Theme.accent;
+                        press-shrink: true;
+                        diameter: root.btn-d;
+                        icon-size: root.btn-icon-d;
+                        tooltip-text: Player.playback-mode-tooltip;
+                        clicked => { Player.cycle-playback-mode(); }
+                    }
+                }
+                if !(Settings.overflow-favorite || root.bar-w < Theme.compact-player) && Player.can-favorite: VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: Player.vm.track.is_favorite ? "favorite" : "favorite_border";
+                        press-shrink: true;
+                        diameter: root.btn-d;
+                        icon-size: root.btn-icon-d;
+                        active: Player.vm.track.is_favorite;
+                        filled: Player.vm.track.is_favorite;
+                        button-enabled: Player.vm.has_track;
+                        tooltip-text: Player.vm.track.is_favorite ? @tr("Unfavorite") : @tr("Favorite");
+                        clicked => { Player.toggle-favorite(); }
+                    }
+                }
+                if WindowChrome.always-on-top-supported && !(Settings.overflow-pin || root.bar-w < Theme.compact-player): VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: "push_pin";
+                        press-shrink: true;
+                        diameter: root.btn-d;
+                        icon-size: root.btn-icon-d;
+                        active: WindowChrome.always-on-top-active;
+                        filled: WindowChrome.always-on-top-active;
+                        tooltip-text: WindowChrome.always-on-top-active ? @tr("Unpin from Top") : @tr("Pin on Top");
+                        clicked => { WindowChrome.toggle-always-on-top(); }
+                    }
+                }
+                if !Settings.overflow-queue: VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: "queue_music";
+                        press-shrink: true;
+                        diameter: root.btn-d;
+                        icon-size: root.btn-icon-d;
+                        active: Queue.open;
+                        tooltip-text: @tr("Queue");
+                        clicked => { Queue.open = !Queue.open; }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    VolumePopup {
+                        diameter: root.btn-d;
+                        icon-size: clamp(root.bar-w * 0.035, 22px, 22px);
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    OverflowMenu { bar-w: root.bar-w; }
+                }
+            }
+        }
+    }
+}

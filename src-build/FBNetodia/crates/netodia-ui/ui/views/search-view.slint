@@ -1,0 +1,209 @@
+import { Dialog } from "../globals/dialog.slint";
+import { Nav } from "../globals/nav.slint";
+import { Queue } from "../globals/queue.slint";
+import { CloudEntityDetail } from "../globals/cloud-entity-detail.slint";
+import { ScrollView } from "../components/touch-scroll-view.slint";
+import { Theme } from "../theme.slint";
+import { Search } from "../globals/search.slint";
+import { ActionPill, PillButton } from "../components/action-pill.slint";
+import { HorizontalCardStrip } from "../components/grid/horizontal-card-strip.slint";
+import { OverlayScrollbar } from "../components/overlay-scrollbar.slint";
+import { RecentSearches } from "search/recent-searches.slint";
+import { NoResults } from "search/no-results.slint";
+import { TopResultCard } from "search/top-result-card.slint";
+import { SongsSection } from "search/songs-section.slint";
+
+// The toolbar owns the input. Only the mounted search page schedules a query.
+export component SearchView inherits Rectangle {
+    // The `edited` bump; this Timer commits after the keystrokes go quiet and writes
+    // `applied` to halt itself — the Tracks / Favorites throttle shape.
+    debounce := Timer {
+        interval: 300ms;
+        running: Search.debounce-tick-pending != Search.debounce-tick-applied;
+        triggered() => {
+            Search.debounce-tick-applied = Search.debounce-tick-pending;
+            Search.commit-search(Search.query);
+        }
+    }
+
+    // Restore after layout has an updated scroll range. One timer per mounted page.
+    private property <bool> results-ready: Search.results-ready;
+    private property <bool> overlay: Nav.now-playing-open || Queue.open || CloudEntityDetail.open || Dialog.open;
+    private property <length> pending-anchor;
+    private property <bool> restoring: true;
+    changed overlay => {
+        if (!root.overlay) {
+            root.pending-anchor = Search.scroll-anchor;
+            restore.running = true;
+        }
+    }
+    changed results-ready => {
+        if (root.restoring && root.results-ready) { restore.running = true; }
+    }
+    init => { root.pending-anchor = Search.scroll-anchor; }
+    restore := Timer {
+        interval: 1ms;
+        running: true;
+        triggered => {
+            self.running = false;
+            if (root.overlay) { return; }
+            if (Search.query != "" && !Search.results-ready) { return; }
+            below-sv.viewport-y = -clamp(root.pending-anchor, 0px, max(0px, below-sv.viewport-height - below-sv.visible-height));
+            root.restoring = false;
+            if (Search.restore-input) { Search.focus-request += 1; }
+            else { Search.restore-tick += 1; }
+        }
+    }
+
+    // Catches any click no inner TouchArea consumes and bumps the blur tick.
+    TouchArea {
+        clicked => { Search.blur-search-tick += 1; }
+    }
+
+    body := Rectangle {
+        width: 100%;
+        height: 100%;
+        clip: true;
+
+        below-sv := ScrollView {
+            width: 100%;
+            height: 100%;
+            horizontal-scrollbar-policy: always-off;
+            vertical-scrollbar-policy:   always-off;
+            viewport-width: self.width;
+            changed viewport-y => {
+                if (!root.restoring && !root.overlay && Nav.selected-index == 0) {
+                    Search.scroll-anchor = -self.viewport-y;
+                }
+            }
+
+            VerticalLayout {
+                padding-top: Theme.pad-lg;
+                padding-left: Theme.pad-lg;
+                padding-right: Theme.pad-lg;
+                padding-bottom: Theme.pad-lg;
+                spacing: Theme.pad-lg;
+
+                // The chips wrap against the column's content width, which the layout fixes
+                // independently of them, so handing it over is a derivation rather than a
+                // cycle — and a plain binding, so the strip owes no width mirror.
+                if Search.query == "" && Search.recent-rows.length == 0: Text {
+                    text: @tr("Search NetEase Music");
+                    color: Theme.subtext0;
+                    font-size: Theme.font-size-lg;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                }
+
+                if Search.query == "" && Search.recent-rows.length > 0: RecentSearches {
+                    avail-width: root.width - 2 * Theme.pad-lg;
+                }
+
+                if Search.loading && Search.query != "": HorizontalLayout {
+                    vertical-stretch: 0;
+                    alignment: center;
+                    padding-top: Theme.pad-lg;
+                    Text {
+                        text: @tr("Searching…");
+                        color: Theme.subtext0;
+                        font-size: Theme.font-size-md;
+                    }
+                }
+
+                if Search.failed && !Search.loading && Search.query != "": VerticalLayout {
+                    spacing: Theme.pad-md;
+                    Text {
+                        text: @tr("Search unavailable. Check your connection and try again.");
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        ActionPill {
+                            PillButton {
+                                text: @tr("Retry");
+                                clicked => {
+                                    Search.failed = false;
+                                    Search.commit-search(Search.query);
+                                }
+                            }
+                        }
+                    }
+                }
+                if !Search.failed && !Search.loading && Search.query != ""
+                    && Search.tracks.length == 0
+                    && Search.album-rows.length == 0
+                    && Search.artist-rows.length == 0
+                    && Search.top-kind == "": NoResults { }
+
+                // The Top Result subtree unmounts entirely with no top result, so the
+                // Songs column claims the full width naturally.
+                if !Search.failed && !Search.loading && (Search.top-kind != "" || Search.tracks.length > 0): HorizontalLayout {
+                    vertical-stretch: 0;
+                    spacing: Theme.pad-lg;
+                    alignment: stretch;
+
+                    if Search.top-kind != "" && root.width >= 700px: TopResultCard { }
+
+                    SongsSection { }
+                }
+
+                if !Search.failed && !Search.loading && Search.album-rows.length > 0: HorizontalCardStrip {
+                    heading: @tr("Albums");
+                    rows: Search.album-rows;
+                    card-width: 160px;
+                    card-height: 206px;
+                    show-play-overlay: false;
+                    fallback-icon: "album";
+                    request-cover(p) => {
+                        return Search.request-album-strip-cover(p);
+                    }
+                    row-clicked(id) => {
+                        Search.blur-search-tick += 1;
+                        Search.open-album(id);
+                    }
+                    // play-clicked unused (no play-overlay).
+                }
+
+                if !Search.failed && !Search.loading && Search.artist-rows.length > 0: HorizontalCardStrip {
+                    heading: @tr("Artists");
+                    rows: Search.artist-rows;
+                    card-width: 160px;
+                    card-height: 206px;
+                    circular: true;
+                    show-play-overlay: false;
+                    fallback-icon: "person";
+                    request-cover(p) => {
+                        return Search.request-artist-strip-cover(p);
+                    }
+                    row-clicked(id) => {
+                        Search.blur-search-tick += 1;
+                        Search.open-artist(id);
+                    }
+                }
+
+                // **Collects the surplus.** A column whose children are all
+                // `vertical-stretch: 0` divides spare height equally among them, which on
+                // the empty-query state — where only the Recent section is mounted —
+                // pushed its heading to the top and its chips to the bottom with a
+                // yawning gap between.
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+    }
+
+    // Covers the whole view, since the results now run its full height.
+    OverlayScrollbar {
+        horizontal: false;
+        x: parent.width - self.width;
+        y: 0;
+        width: Theme.scrollbar-slot;
+        height: parent.height;
+        visible-size: below-sv.visible-height;
+        content-size: below-sv.viewport-height;
+        offset: -below-sv.viewport-y;
+        scroll-to(o) => { below-sv.viewport-y = -o; }
+    }
+
+}

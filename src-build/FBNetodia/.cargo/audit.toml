@@ -1,0 +1,62 @@
+# cargo-audit config. `.github/actions/cargo-audit` owns the flags and both callers;
+# `.claude/rules/ci-packaging.md` argues the policy and why a stale entry here sits on the
+# critical path of unrelated work.
+#
+# Rules for adding an entry to `ignore`:
+#
+#   1. Include the advisory ID, the reason it doesn't apply to Netodia, and a `revisit:` date.
+#   2. Prefer pinning around the flagged crate, or removing the dep, over ignoring. Use this list
+#      only for transitive deps with no upgrade path that we've confirmed are safe to ship.
+#   3. Re-evaluate every `revisit:` date. Stale entries are worse than none — they hide real
+#      findings.
+#
+# Format: https://github.com/RustSec/rustsec/tree/main/cargo-audit#configuration
+
+[advisories]
+ignore = [
+    # bincode 2.0.1 unmaintained — via i-slint-compiler 1.16.1 → typed-index-collections 3.5.0.
+    # Slint 1.16.1 is current and there is no upstream tracking issue. Build-time only.
+    # revisit: 2026-08-19
+    "RUSTSEC-2025-0141",
+
+    # ttf-parser 0.25.1 unmaintained — via i-slint-compiler / i-slint-core 1.16.1 → resvg 0.47 →
+    # usvg → fontdb, with no newer ttf-parser to update to. Parses only the fonts bundled in the
+    # binary and installed system fonts, never downloaded content.
+    # revisit: 2026-10-06
+    "RUSTSEC-2026-0192",
+
+    # rustybuzz 0.20.1 unmaintained — same chain as ttf-parser above. Text shaping for the bundled
+    # SVG icon assets only. `unmaintained` flags the crate, so no version bump clears it: it lifts
+    # when Slint moves to a maintained shaper, and we are held on 1.16.1 by the 1.17 regressions
+    # tracked in docs/plans/SLINT_NATIVE_ADOPTION.md.
+    # revisit: 2026-10-06
+    "RUSTSEC-2026-0206",
+
+    # paste 1.0.15 unmaintained — via lofty 0.25.4 (direct) and rav1e 0.8.1 (slint → image →
+    # ravif → rav1e). Lofty has no migration plan; rav1e's pastey migration (PR #3430) is merged
+    # but unreleased.
+    # revisit: 2026-08-19
+    "RUSTSEC-2024-0436",
+
+    # zbus_names, zvariant and zvariant_derive have been folded into zbus and have no patched
+    # versions. The affected zbus 4 crates come through keyring 3 / secret-service 4; zbus 5 is
+    # also required by Slint 1.16.1's Linux accessibility stack. Removing the latter path needs a
+    # Slint upgrade, which remains deferred because 1.17 regressed Enter transitions and per-frame
+    # pacing (docs/plans/SLINT_NATIVE_ADOPTION.md). These are unmaintained notices, not reported
+    # vulnerabilities. Revisit after the Slint accessibility dependency can move to zbus 6.
+    # revisit: 2026-11-19
+    "RUSTSEC-2026-0370",
+    "RUSTSEC-2026-0371",
+    "RUSTSEC-2026-0372",
+
+    # pin-utils 0.1.0 is unmaintained, with no replacement release. It is used by spin_on 0.1.1
+    # only to pin Slint's compiler future, through slint-build and slint-macros at build time;
+    # it is not part of the shipped application. Slint 1.17.1 still uses the same spin_on version.
+    # revisit: 2027-02-05
+    "RUSTSEC-2026-0441",
+
+    # Slint's i-slint-core 1.16.1 requires chrono; the 1.19.0 release still does too.
+    # This notice flags maintenance status only. Remove when Slint drops chrono.
+    # revisit: 2027-02-19
+    "RUSTSEC-2026-0543",
+]
