@@ -4,7 +4,24 @@ import { TrackListRow, TrackColumns, EntityStripRow } from "../models.slint";
 // while the input is empty. **The compact row count is Rust's `COMPACT_TRACK_LIMIT`** — don't
 // restate it here, it has gone stale once already. Tab-leave keeps `query` and `recent-rows` so the
 // user can rerun a query by pressing Enter.
+export struct SourceSearchTrack { id: string, title: string, artist: string }
+export struct SourceSearchGroup {
+    source: int,
+    // 0 loading, 1 empty, 2 ready, 3 denied, 4 session changed, 5 offline, 6 failed.
+    status: int,
+    pending: bool,
+    can_page: bool,
+    can_play: bool,
+    tracks: [SourceSearchTrack],
+}
 export global Search {
+    in-out property <int> source-filter: 0; // All, Local, NetEase
+    callback select-source(int);
+    in-out property <[SourceSearchGroup]> source-groups;
+    callback request-source-page(int);
+    callback play-source-result(int, string);
+    callback play-source-group(int);
+    callback resume-source(int);
     in-out property <int> focus-request;
     in-out property <length> scroll-anchor;
     in-out property <bool> results-ready;
@@ -12,6 +29,9 @@ export global Search {
     in-out property <string> focused-track;
     in-out property <bool> restore-input: true;
     in-out property <bool> failed;
+    in-out property <bool> account-changed;
+    in-out property <bool> local-source;
+    callback play-local-result(string);
     // Each keystroke bumps `pending`; a Timer in the view fires `commit-search` once it diverges
     // from `applied` — the throttle shape the other filters use.
     in-out property <string> query;
@@ -76,7 +96,6 @@ export global Search {
     callback open-artist(int /*artist_id*/);
     callback open-top-result();         // resolves top-kind / top-id
 
-    callback play-row(int /*track_id*/, int /*index*/);
     callback play-cloud-row(string /*remote_id*/, int /*index*/);
     callback toggle-cloud-favorite(string /*remote_id*/, bool /*new_state*/);
     callback play-next([int] /*track_ids*/);

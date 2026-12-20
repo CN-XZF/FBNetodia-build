@@ -43,6 +43,60 @@ fn play_button_anim_token_from_idx(idx: i32) -> &'static str {
     }
 }
 
+// Keep the order aligned with the startup chips. None restores the previous route.
+const START_PAGES: [Option<i32>; 8] = [
+    None,
+    Some(netodia_app::services::view_state::OFFLINE_START_PAGE),
+    Some(3),
+    Some(1),
+    Some(2),
+    Some(8),
+    Some(0),
+    Some(9),
+];
+
+fn wire_startup(ui: &AppWindow, state: &AppState) {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicI32, Ordering},
+    };
+
+    let settings_ui = ui.global::<Settings>();
+    let latest = Arc::new(AtomicI32::new(settings_ui.get_startup_idx()));
+    let page_state = state.clone();
+    settings_ui.on_startup_selected(move |idx| {
+        let Some(&page) = usize::try_from(idx).ok().and_then(|i| START_PAGES.get(i)) else {
+            return;
+        };
+        latest.store(idx, Ordering::Release);
+        let current = latest.clone();
+        page_state.persist_blocking("startup page", move |paths| {
+            settings::mutate_settings_if(paths, |s| {
+                if current.load(Ordering::Acquire) != idx {
+                    return false;
+                }
+                s.startup_page = page;
+                true
+            })
+        });
+    });
+    let latest = Arc::new(AtomicBool::new(settings_ui.get_resume_on_start()));
+    let resume_state = state.clone();
+    settings_ui.on_resume_on_start_changed(move |on| {
+        latest.store(on, Ordering::Release);
+        let current = latest.clone();
+        resume_state.persist_blocking("resume playback on startup", move |paths| {
+            settings::mutate_settings_if(paths, |s| {
+                if current.load(Ordering::Acquire) != on {
+                    return false;
+                }
+                s.resume_playback_on_startup = on;
+                true
+            })
+        });
+    });
+}
+
 pub fn install_playback_settings(ui: &AppWindow, state: &AppState) {
     // An unreadable file leaves the Slint defaults in place, matching first launch. The
     // slider's range comes from the player's own constants, seeded ahead of the disk
@@ -55,6 +109,14 @@ pub fn install_playback_settings(ui: &AppWindow, state: &AppState) {
 
     if let Ok(s) = settings::read_settings(&state.paths) {
         let g = ui.global::<Settings>();
+        g.set_startup_idx(
+            START_PAGES
+                .iter()
+                .position(|page| *page == s.startup_page)
+                .and_then(|idx| i32::try_from(idx).ok())
+                .unwrap_or_default(),
+        );
+        g.set_resume_on_start(s.resume_playback_on_startup);
         g.set_gapless_playback(s.playback.gapless_playback);
         g.set_play_button_animation_idx(play_button_anim_idx_from_token(&s.play_button_animation));
         g.set_cloud_quality(s.playback.cloud_quality.level().into());
@@ -69,6 +131,7 @@ pub fn install_playback_settings(ui: &AppWindow, state: &AppState) {
         g.set_crossfade_fade_on_pause(s.crossfade.crossfade_fade_on_pause);
     }
 
+    wire_startup(ui, state);
     let state_clone = state.clone();
     ui.global::<Settings>().on_gapless_playback_changed(move |on| {
         // Synchronous: `player_set_gapless` publishes a new ViewModel through

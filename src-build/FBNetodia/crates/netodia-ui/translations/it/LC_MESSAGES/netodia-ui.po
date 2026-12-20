@@ -3088,3 +3088,93 @@ msgstr "File non disponibile"
 #: ui/views/settings/pages/services-page.slint
 msgid "Website only. No in-app sign-in or sync."
 msgstr "Solo sito web. Accesso e sincronizzazione non disponibili in questa app."
+
+msgid "Local music"
+msgstr ""
+
+msgid "Playlists"
+msgstr ""
+
+msgid "Search local music"
+msgstr ""
+
+msgid "NetEase account changed. Search again."
+msgstr ""
+
+msgid "Home"
+msgstr ""
+
+msgid "Could not load library. Retry"
+msgstr ""
+
+msgid "Browse local music"
+msgstr ""
+
+msgid "Frequent playlists"
+msgstr ""
+
+msgid "Startup page"
+msgstr ""
+
+msgid "Opening a file takes priority over this page."
+msgstr ""
+
+msgid "Resume playback on startup"
+msgstr ""
+
+msgid "Leave off to restore your position paused."
+msgstr ""
+
+msgid "Last page"
+msgstr ""
+
+msgid "All"
+msgstr ""
+
+msgid "Continue local queue"
+msgstr ""
+
+msgid "Continue NetEase queue"
+msgstr ""
+
+msgid "Playing from {}"
+msgstr ""
+
+msgid "Next: {}"
+msgstr ""
+
+msgid "No songs found"
+msgstr ""
+
+msgid "NetEase Music is available in its own search tab."
+msgstr ""
+
+msgid "Play this group"
+msgstr ""
+
+msgid "Signed out"
+msgstr ""
+
+msgid "Search, library and playback unavailable."
+msgstr ""
+
+msgid "Windows music service authorization pending."
+msgstr ""
+
+msgid "Desktop library and playback authorization pending."
+msgstr ""
+
+msgid "Permission to combine services is pending."
+msgstr ""
+
+msgid "Music catalog authorization pending."
+msgstr ""
+
+msgid "Syncing…"
+msgstr ""
+
+msgid "Sync failed"
+msgstr ""
+
+msgid "Playlist changed on NetEase. Refresh to review."
+msgstr ""

@@ -106,7 +106,8 @@ export component DraggableTrackList inherits Rectangle {
         view-context: root.view-context;
         offset: root.v-offset;
         travel: max(0px, root.v-viewport-height - root.v-visible-height);
-        row-count: root.rows.length;
+        rows: root.rows;
+        pitch: Theme.track-row-pitch(root.columns.show_artwork);
         restore(o) => { root.set-v-offset(o); }
     }
 

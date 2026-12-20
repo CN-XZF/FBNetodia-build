@@ -28,12 +28,13 @@ class PlatformContracts(unittest.TestCase):
         ])
         self.assertIn("Login::ExternalOnly => op == Op::Website", policy)
         page = source(UI / "views/settings/pages/services-page.slint")
-        self.assertEqual(re.findall(r"Nav.open-platform\((\d)\)", page), list("0123"))
-        self.assertEqual(page.count("Website only. No in-app sign-in or sync."), 4)
+        self.assertEqual(re.findall(r"service-index: (\d);", page), list("0123"))
+        self.assertIn("Nav.open-platform(root.service-index)", page)
+        self.assertIn("Nav.platform-website-enabled[root.service-index]", page)
+        self.assertIn("Nav.platform-domains[root.service-index]", page)
+        self.assertIn("Website only. No in-app sign-in or sync.", page)
+        self.assertIn("Search, library and playback unavailable.", page)
         self.assertIn("Platform::website(index)", source(VIEWS / "callbacks/mod.rs"))
-        for index in range(4):
-            self.assertIn(f"Nav.platform-domains[{index}]", page)
-            self.assertIn(f"Nav.platform-website-enabled[{index}]", page)
         self.assertNotIn("https://", page)
 
     def test_qr_polling_is_scoped_to_the_visible_account_form(self):
@@ -57,7 +58,12 @@ class PlatformContracts(unittest.TestCase):
         self.assertLess(method.index("verified_writer("), method.index("subscribe_playlist("))
         self.assertLess(method.index("read().await?"), method.index("subscribe_playlist("))
         self.assertIn("reconcile(current, wanted, send, read())", method)
+        self.assertLess(method.index("return Err(AppError::PlaylistConflict)"),
+                        method.index("subscribe_playlist("))
         self.assertIn("info.owner != target.expected.owner", method)
+        sync = source(VIEWS / "playlists/callbacks/sync.rs")
+        self.assertIn("g.set_sync_conflict(matches!(&err, AppError::PlaylistConflict))", sync)
+        self.assertIn("view.subscription.lock().take()", sync)
         self.assertIn("target.is_current(self, id)", method)
         self.assertIn("owner > 0 && owner != account", membership)
         self.assertIn("Op::EditTracks | Op::Mix | Op::Website => false", source(APP / "platforms.rs"))

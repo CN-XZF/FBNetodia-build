@@ -3070,3 +3070,93 @@ msgstr "文件不存在或无法访问"
 #: ui/views/settings/pages/services-page.slint
 msgid "Website only. No in-app sign-in or sync."
 msgstr "仅打开官网，应用内不支持登录或同步。"
+
+msgid "Local music"
+msgstr "本地音乐"
+
+msgid "Playlists"
+msgstr "歌单"
+
+msgid "Search local music"
+msgstr "搜索本地音乐"
+
+msgid "NetEase account changed. Search again."
+msgstr "网易云账号已变更，请重新搜索。"
+
+msgid "Home"
+msgstr "首页"
+
+msgid "Could not load library. Retry"
+msgstr "读取曲库失败，点击重试"
+
+msgid "Browse local music"
+msgstr "浏览本地音乐"
+
+msgid "Frequent playlists"
+msgstr "常用歌单"
+
+msgid "Startup page"
+msgstr "启动页"
+
+msgid "Opening a file takes priority over this page."
+msgstr "直接打开文件时优先显示文件。"
+
+msgid "Resume playback on startup"
+msgstr "启动时自动续播"
+
+msgid "Leave off to restore your position paused."
+msgstr "关闭时恢复播放位置并保持暂停。"
+
+msgid "Last page"
+msgstr "上次页面"
+
+msgid "All"
+msgstr "全部"
+
+msgid "Continue local queue"
+msgstr "继续本地队列"
+
+msgid "Continue NetEase queue"
+msgstr "继续网易云队列"
+
+msgid "Playing from {}"
+msgstr "播放来源 · {}"
+
+msgid "Next: {}"
+msgstr "下一首 · {}"
+
+msgid "No songs found"
+msgstr "未找到歌曲"
+
+msgid "NetEase Music is available in its own search tab."
+msgstr "请切换到网易云音乐筛选进行单独搜索。"
+
+msgid "Play this group"
+msgstr "播放本组"
+
+msgid "Signed out"
+msgstr "未登录"
+
+msgid "Search, library and playback unavailable."
+msgstr "搜索、曲库和播放不可用。"
+
+msgid "Windows music service authorization pending."
+msgstr "Windows 音乐服务授权待确认。"
+
+msgid "Desktop library and playback authorization pending."
+msgstr "桌面曲库与播放授权待确认。"
+
+msgid "Permission to combine services is pending."
+msgstr "聚合使用授权待确认。"
+
+msgid "Music catalog authorization pending."
+msgstr "音乐曲库授权待确认。"
+
+msgid "Syncing…"
+msgstr "正在同步…"
+
+msgid "Sync failed"
+msgstr "同步失败"
+
+msgid "Playlist changed on NetEase. Refresh to review."
+msgstr "网易云歌单已变更，请刷新后核对。"

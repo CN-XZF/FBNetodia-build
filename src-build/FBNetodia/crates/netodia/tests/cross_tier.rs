@@ -58,8 +58,8 @@ fn every_cover_tier_decodes_within_the_store_cap() {
 fn the_nav_bound_reaches_the_highest_section_that_routes() {
     assert_eq!(
         netodia_app::services::view_state::MAX_NAV_INDEX,
-        9,
-        "Settings is the highest remaining navigation index"
+        11,
+        "Home is the highest navigation index"
     );
 }
 

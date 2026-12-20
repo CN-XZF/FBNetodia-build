@@ -3,17 +3,16 @@
 //! [`super::wire`].
 
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 
 use slint::ComponentHandle;
 
-use super::NAV_SEARCH;
+use super::{NAV_SEARCH, groups::Groups};
 use crate::ui::search::{SearchUi, apply::teardown_models_on_leave};
 use netodia_app::state::AppState;
 use netodia_ui::{AppWindow, Nav, Search};
 
 /// Wire the Search section-lifecycle callback.
-pub(super) fn wire(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) {
+pub(super) fn wire(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>, groups: &Groups) {
     let g = ui.global::<Search>();
     let weak = ui.as_weak();
 
@@ -28,25 +27,18 @@ pub(super) fn wire(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) 
         let su = search_ui.clone();
         let s = state.clone();
         let weak = weak.clone();
+        let groups = groups.clone();
         g.on_section_active_changed(move |active| {
             su.set_section_active(active);
             if active && let Some(ui) = weak.upgrade() {
                 let g = ui.global::<Search>();
                 if !g.get_query().trim().is_empty() {
                     g.set_debounce_tick_applied(g.get_debounce_tick_pending());
-                    let cached = su.result_account.load(Ordering::Acquire)
-                        == s.cloud.status().generation
-                        && su.state().last_query.lock().as_str() == g.get_query().trim();
-                    if cached {
-                        super::super::fetch::reapply_cached_results(&su, &weak);
-                    } else {
-                        g.invoke_commit_search(g.get_query());
-                    }
+                    g.invoke_commit_search(g.get_query());
                 }
             }
             if !active {
-                su.replace_fetch();
-                su.history_token.fetch_add(1, Ordering::AcqRel);
+                su.history_token.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
             }
             if !active && let Some(ui) = weak.upgrade() {
                 // UI-thread teardown — clear the result models +
@@ -55,6 +47,7 @@ pub(super) fn wire(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) 
                 // SharedPixelBuffer Arcs). Keeps `query` +
                 // `recent-rows` so a brief flip away and back lands
                 // on the same view state.
+                groups.clear(&ui);
                 teardown_models_on_leave(&ui);
             }
             if !active {

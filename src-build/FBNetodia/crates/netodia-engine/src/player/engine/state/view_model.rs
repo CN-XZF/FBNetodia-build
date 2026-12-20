@@ -54,6 +54,7 @@ pub struct PlayerViewModel {
 pub struct PlayerViewModelLight {
     pub status: &'static str,
     pub cloud_stream_label: &'static str,
+    pub upcoming_track: Option<Arc<TrackSummary>>,
     pub current_track: Option<Arc<TrackSummary>>,
     pub position_ms: u64,
     pub duration_ms: u64,
@@ -91,8 +92,20 @@ impl PlayerState {
         }
     }
 
+    fn upcoming_track(&self) -> Option<&Arc<TrackSummary>> {
+        if let Some(temporary) = &self.temporary {
+            if temporary.anchored_to(&self.queue) {
+                self.queue.peek_skip_next()
+            } else {
+                temporary.successor_index(&self.queue).and_then(|index| self.queue.track_at(index))
+            }
+        } else {
+            self.queue.peek_next()
+        }
+    }
+
     fn has_next(&self) -> bool {
-        self.queue.peek_next().is_some()
+        self.upcoming_track().is_some()
     }
 
     fn has_previous(&self) -> bool {
@@ -139,6 +152,7 @@ impl PlayerState {
             });
         PlayerViewModelLight {
             cloud_stream_label,
+            upcoming_track: self.upcoming_track().cloned(),
             status: self.status.as_str(),
             current_track: self.current_track().cloned(),
             position_ms: self.position_ms,

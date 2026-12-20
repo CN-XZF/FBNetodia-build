@@ -58,6 +58,7 @@ async fn reconcile(
     match read.await {
         Ok(actual) if actual == wanted => Ok(()),
         Ok(_) => Err(sent.err().unwrap_or_else(uncertain)),
+        Err(AppError::PlaylistConflict) => Err(AppError::PlaylistConflict),
         Err(_) => Err(uncertain()),
     }
 }
@@ -118,7 +119,10 @@ impl CloudService {
             let info = self
                 .account_request_in_generation(self.client.playlist_subscription(id), token.clone())
                 .await?;
-            if !permitted(uid, info.owner, wanted) || info.owner != target.expected.owner {
+            if info.owner != target.expected.owner {
+                return Err(AppError::PlaylistConflict);
+            }
+            if !permitted(uid, info.owner, wanted) {
                 return Err(stale());
             }
             Ok(info.subscribed)
@@ -245,6 +249,14 @@ mod tests {
         assert!(reconcile(true, false, send(), async { Ok(true) }).await.is_err());
         assert_eq!(writes.get(), 2);
         assert!(reconcile(false, true, async { Ok(()) }, async { Err(stale()) }).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_remote_ownership_change_survives_read_back() {
+        let result =
+            reconcile(false, true, async { Ok(()) }, async { Err(AppError::PlaylistConflict) })
+                .await;
+        assert!(matches!(result, Err(AppError::PlaylistConflict)));
     }
 
     #[test]

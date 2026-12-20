@@ -17,6 +17,7 @@ mod clipboard;
 mod cloud_tracks;
 pub(in crate::ui) mod cross_tab_nav;
 mod dialog_closed;
+mod home;
 pub(in crate::ui) mod index_persist;
 mod library_settings;
 mod now_playing;
@@ -238,6 +239,25 @@ pub fn wire_all(ui: &AppWindow, state: &AppState) {
     wire_reveal_in_folder(ui, state);
 }
 
+pub(in crate::ui) fn local_play_handler(state: &AppState) -> impl Fn(slint::SharedString) + use<> {
+    let playback = state.playback_ctx();
+    let runtime = state.runtime.clone();
+    move |original| {
+        use netodia_app::flagship::{PlaybackRequestState, start_local_track};
+        use netodia_app::platforms::{Platform, TrackKey};
+        let key = TrackKey { platform: Platform::Local, original: original.to_string() };
+        let request = start_local_track(&playback, &key);
+        runtime.spawn(async move {
+            if let PlaybackRequestState::Failed(reason) = request.await {
+                netodia_core::utils::toast::notify(
+                    netodia_core::utils::toast::ToastKind::OperationFailed,
+                    format!("{reason:?}"),
+                );
+            }
+        });
+    }
+}
+
 /// Play/pause, next, previous, stop, the volume commit, mute, shuffle and repeat.
 fn wire_transport(player: &Player<'_>, state: &AppState) {
     let s = state.clone();
@@ -374,7 +394,8 @@ fn wire_set_playback_speed(player: &Player<'_>, state: &AppState) {
 /// the post-click index and detail id, so the entry is what the user is about to
 /// see.
 fn wire_persist_selected_index(ui: &AppWindow, state: &AppState) {
-    crate::ui::nav_history::wire_list_positions(ui);
+    home::wire(ui, state);
+    crate::ui::nav_history::wire_list_positions(ui, state);
     let nav = ui.global::<Nav>();
     let services = &netodia_app::platforms::SERVICES;
     let domains: Vec<slint::SharedString> = services.iter().map(|s| s.domain().into()).collect();
@@ -402,6 +423,9 @@ fn wire_persist_selected_index(ui: &AppWindow, state: &AppState) {
     let persist = Arc::new(IndexPersist::new(nav.get_selected_index()));
     nav.on_persist_selected_index(move |idx| {
         if let Some(ui) = ui_weak.upgrade() {
+            if idx == netodia_app::services::view_state::OFFLINE_START_PAGE {
+                ui.global::<Nav>().invoke_refresh_home();
+            }
             // Cloud details are a temporary overlay on the current page. A sidebar route change
             // leaves that page, so dismiss the overlay before recording the new location.
             if ui.global::<CloudEntityDetail>().get_open() {

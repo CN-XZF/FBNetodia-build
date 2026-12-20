@@ -7,6 +7,9 @@ type BoxedSource = Box<dyn std::error::Error + Send + Sync>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
+    #[error("The playlist owner changed. Refresh before trying again.")]
+    PlaylistConflict,
+
     #[error("Database error: {0}")]
     Database(#[from] sqlx::Error),
 

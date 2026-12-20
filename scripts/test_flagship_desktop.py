@@ -1,0 +1,82 @@
+"""Offline contract checks for the desktop source and playback bindings."""
+
+import json
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+CRATES = ROOT / "src-build/FBNetodia/crates"
+FIXTURE = ROOT / "docs/feng-bro-music/flagship/fixture-v1.json"
+
+
+class DesktopContractTests(unittest.TestCase):
+    def test_fixture_distinguishes_equal_ids_and_covers_panel_states(self):
+        fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
+        first, second = [group["tracks"][0]["key"] for group in fixture["groups"]]
+        self.assertEqual(first["original"], second["original"])
+        self.assertEqual((first["platform"], second["platform"]), ("Local", "NetEase"))
+        cases = fixture["examples"]
+        self.assertEqual(cases["loading"]["state"], "Loading")
+        self.assertEqual(cases["empty"]["tracks"], [])
+        self.assertEqual(cases["expired"]["reason"], "SessionChanged")
+        self.assertFalse(cases["late_group"]["apply"])
+        self.assertFalse(cases["read_only"]["allowed"])
+        self.assertEqual(cases["start_local"]["bottom_bar"], cases["browse_netease"]["bottom_bar"])
+
+    def test_search_dispatch_and_playback_highlight_follow_the_source(self):
+        ui = CRATES / "netodia-ui/ui"
+        rows = (ui / "views/search/songs-section.slint").read_text(encoding="utf-8")
+        self.assertIn("Search.play-local-result(Search.tracks[idx].remote_id)", rows)
+        self.assertIn("cloud-rows: !Search.local-source", rows)
+        self.assertIn('Player.vm.track.file_path != "" ? Player.vm.track.id : 0', rows)
+        bar = (ui / "layout/now-playing-bar.slint").read_text(encoding="utf-8")
+        self.assertIn('Player.vm.track.file_path == ""', bar)
+        self.assertNotIn("Search.local-source", bar)
+
+    def test_home_uses_bounded_local_ranking_and_keeps_empty_playlists(self):
+        import sqlite3
+        source = (CRATES / "netodia-store/src/database/queries/playlist.rs").read_text()
+        query = source.split("pub async fn home_playlists(", 1)[1].split('"', 2)[1]
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.executescript("""
+            CREATE TABLE playlists(id INTEGER PRIMARY KEY, name TEXT, updated_at INTEGER);
+            CREATE TABLE playlist_items(playlist_id INTEGER, track_id INTEGER);
+            CREATE TABLE tracks(id INTEGER PRIMARY KEY, play_count INTEGER);
+            INSERT INTO tracks VALUES(1, 2), (2, 7);
+            INSERT INTO playlists VALUES(1,'recent',9),(2,'popular',2),(3,'empty',4);
+            INSERT INTO playlist_items VALUES(1,1),(2,1),(2,2);
+        """)
+        self.assertEqual(db.execute(query).fetchall(), [(2, "popular"), (1, "recent"), (3, "empty")])
+        db.execute("INSERT INTO playlists VALUES(4,'older',1),(5,'newer',5)")
+        self.assertEqual([row[0] for row in db.execute(query)], [2, 1, 5, 3])
+
+    def test_home_route_and_startup_controls(self):
+        ui = CRATES / "netodia-ui/ui"
+        window = (ui / "app-window.slint").read_text()
+        self.assertIn("if Nav.selected-index == 11: ViewTransition", window)
+        self.assertIn("&& Nav.selected-index != 11", window)
+        home = (ui / "views/home-view.slint").read_text()
+        self.assertIn("if CloudAccount.logged-in:", home)
+        self.assertIn("Nav.play-home-track(track.original)", home)
+        self.assertIn("Nav.persist-selected-index(section)", home)
+        playback = (CRATES / "netodia-views/src/ui/settings/playback_settings.rs").read_text()
+        for field in ["startup_page", "resume_playback_on_startup"]:
+            self.assertIn(f"s.{field} =", playback)
+        settings = (CRATES / "netodia-app/src/services/settings/data.rs").read_text()
+        self.assertIn("resume_playback_on_startup: false", settings)
+
+    def test_source_group_buttons_use_typed_queue_operations(self):
+        ui = CRATES / "netodia-ui/ui"
+        view = (ui / "views/search-view.slint").read_text()
+        for index in range(3):
+            self.assertIn(f"Search.select-source({index})", view)
+        group = (ui / "views/search/source-group.slint").read_text()
+        self.assertIn("Search.play-source-group(root.group.source)", group)
+        self.assertIn("Search.request-source-page(root.group.source)", group)
+        callbacks = (CRATES / "netodia-views/src/ui/search/callbacks/groups.rs").read_text()
+        for command in ["play_once", "play_search_group", "continue_source"]:
+            self.assertIn(f"flagship::{command}(", callbacks)
+        self.assertIn("result.belongs_to(&active.request, &live)", callbacks)
+        self.assertIn("Player.vm.next_title", view)

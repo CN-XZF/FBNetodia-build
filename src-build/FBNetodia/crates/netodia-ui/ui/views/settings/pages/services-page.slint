@@ -7,7 +7,21 @@ import { SettingsPage } from "../../../globals/settings-page.slint";
 import { LyricsSection } from "../lyrics-section.slint";
 import { NeteaseAccountSection } from "../netease-account-section.slint";
 
-// These links open in the system browser. No account or music data is transferred.
+component WebsiteService inherits SettingRow {
+    in property <int> service-index;
+    in property <string> reason;
+    icon: "link";
+    description: Nav.platform-domains[root.service-index] + " · "
+        + @tr("Website only. No in-app sign-in or sync.") + "\n"
+        + @tr("Search, library and playback unavailable.") + " " + root.reason;
+    SectionButton {
+        button-enabled: Nav.platform-website-enabled[root.service-index];
+        label: @tr("Open in browser");
+        primary: false;
+        clicked => { Nav.open-platform(root.service-index); }
+    }
+}
+
 export component ServicesPage inherits Rectangle {
     background: transparent;
     horizontal-stretch: 1;
@@ -16,7 +30,7 @@ export component ServicesPage inherits Rectangle {
     private property <string> websites: @tr("Official websites");
     pure function matches-service(index: int, names: string) -> bool {
         return SettingsPage.row-visible(@tr("Services"), root.websites,
-            names + " " + Nav.platform-domains[index], SettingsPage.search-query);
+            names + " " + Nav.platform-domains[index] + " " + @tr("Website only. No in-app sign-in or sync."), SettingsPage.search-query);
     }
     private property <bool> show-qq: matches-service(0, "QQ音乐 QQ Music");
     private property <bool> show-kugou: matches-service(1, "酷狗音乐 Kugou");
@@ -38,49 +52,25 @@ export component ServicesPage inherits Rectangle {
             account := NeteaseAccountSection { tab-name: @tr("Services"); }
             if root.show-links: SectionCard {
                 title: root.websites;
-                if root.show-qq: SettingRow {
-                    icon: "link";
+                if root.show-qq: WebsiteService {
+                    service-index: 0;
                     label: "QQ音乐";
-                    description: Nav.platform-domains[0] + " · " + @tr("Website only. No in-app sign-in or sync.");
-                    SectionButton {
-                        button-enabled: Nav.platform-website-enabled[0];
-                        label: @tr("Open in browser");
-                        primary: false;
-                        clicked => { Nav.open-platform(0); }
-                    }
+                    reason: @tr("Windows music service authorization pending.");
                 }
-                if root.show-kugou: SettingRow {
-                    icon: "link";
+                if root.show-kugou: WebsiteService {
+                    service-index: 1;
                     label: "酷狗音乐";
-                    description: Nav.platform-domains[1] + " · " + @tr("Website only. No in-app sign-in or sync.");
-                    SectionButton {
-                        button-enabled: Nav.platform-website-enabled[1];
-                        label: @tr("Open in browser");
-                        primary: false;
-                        clicked => { Nav.open-platform(1); }
-                    }
+                    reason: @tr("Desktop library and playback authorization pending.");
                 }
-                if root.show-spotify: SettingRow {
-                    icon: "link";
+                if root.show-spotify: WebsiteService {
+                    service-index: 2;
                     label: "Spotify";
-                    description: Nav.platform-domains[2] + " · " + @tr("Website only. No in-app sign-in or sync.");
-                    SectionButton {
-                        button-enabled: Nav.platform-website-enabled[2];
-                        label: @tr("Open in browser");
-                        primary: false;
-                        clicked => { Nav.open-platform(2); }
-                    }
+                    reason: @tr("Permission to combine services is pending.");
                 }
-                if root.show-qishui: SettingRow {
-                    icon: "link";
+                if root.show-qishui: WebsiteService {
+                    service-index: 3;
                     label: "汽水音乐";
-                    description: Nav.platform-domains[3] + " · " + @tr("Website only. No in-app sign-in or sync.");
-                    SectionButton {
-                        button-enabled: Nav.platform-website-enabled[3];
-                        label: @tr("Open in browser");
-                        primary: false;
-                        clicked => { Nav.open-platform(3); }
-                    }
+                    reason: @tr("Music catalog authorization pending.");
                 }
             }
             lyrics := LyricsSection { tab-name: @tr("Services"); }

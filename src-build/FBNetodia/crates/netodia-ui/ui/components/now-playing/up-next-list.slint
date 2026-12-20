@@ -137,7 +137,7 @@ export component UpNextList inherits Rectangle {
     // below, so the two can't drift.
     property <length> row-h: compact ? 46px : 52px;
     property <int> slide-frames: NowPlaying.slide-frames;
-    property <float> slide-raw: clamp(1.0 * NowPlaying.slide-phase / root.slide-frames, 0.0, 1.0);
+    property <float> slide-raw: Theme.static-backdrop ? 1.0 : clamp(1.0 * NowPlaying.slide-phase / root.slide-frames, 0.0, 1.0);
     // Ease-out cubic, so the row decelerates into place instead of stopping dead.
     property <float> slide-p:
         1.0 - (1.0 - root.slide-raw) * (1.0 - root.slide-raw) * (1.0 - root.slide-raw);
@@ -146,9 +146,9 @@ export component UpNextList inherits Rectangle {
     // stops itself at the end.
     slide-timer := Timer {
         interval: 16ms;
-        running: Visualizer.window-shown && NowPlaying.slide-phase < root.slide-frames;
+        running: Visualizer.window-shown && !Theme.static-backdrop && NowPlaying.slide-phase < root.slide-frames;
         triggered => {
-            NowPlaying.slide-phase += Theme.lightweight ? 2 : 1;
+            NowPlaying.slide-phase += 1;
         }
     }
 
@@ -189,7 +189,7 @@ export component UpNextList inherits Rectangle {
     // there. The wrapper clips both ends. **Clicks are deliberately not wired**: it
     // lasts a few hundred ms and names a position this row can no longer skip to.
     UpNextRow {
-        visible: NowPlaying.outgoing-visible
+        visible: !Theme.static-backdrop && NowPlaying.outgoing-visible
                  && NowPlaying.slide-phase < root.slide-frames;
         x: 0;
         width: parent.width - root.list-inset-right;

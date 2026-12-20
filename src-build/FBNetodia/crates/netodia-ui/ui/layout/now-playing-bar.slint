@@ -167,7 +167,10 @@ export component NowPlayingBar inherits Rectangle {
                                 // Both lines come off `Player`, which adds the LRM that keeps elide's
                                 // `…` on the right edge for RTL scripts.
                                 Text {
-                                    text: Player.source-title;
+                                    text: Player.vm.has_track
+                                        ? Player.source-title + " · " + (Player.vm.track.file_path == ""
+                                            ? @tr("NetEase Music") : @tr("Local music"))
+                                        : Player.source-title;
                                     color: Theme.text;
                                     font-size: Theme.font-size-md;
                                     font-weight: 600;

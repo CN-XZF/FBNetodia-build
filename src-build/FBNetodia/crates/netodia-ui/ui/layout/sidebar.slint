@@ -1,3 +1,4 @@
+import { CloudAccount } from "../settings.slint";
 import { Playlists } from "../globals/playlists.slint";
 import { ScrollView } from "../components/touch-scroll-view.slint";
 import { Theme } from "../theme.slint";
@@ -25,7 +26,6 @@ component SidebarItem inherits Rectangle {
     private property <bool> selected: Nav.selected-index == root.index
         && (root.library-tab < 0 || MyLibrary.tab-idx == root.library-tab)
         && (root.category < 0 || Playlists.category == root.category
-            || (root.category == 0 && Playlists.category == 1)
             || (root.category == 2 && Playlists.category == 3));
 
     // The collapsed rail hides the label, so the row hands `Nav` its identity and rect
@@ -241,7 +241,8 @@ export component Sidebar inherits Rectangle {
 
                 Divider {}
 
-                SidebarItem { index: 3; library-tab: MyLibrary.tab-playlists; category: 2; label: @tr("Recommendations"); icon: "auto_awesome"; }
+                SidebarItem { index: 11; label: @tr("Home"); icon: "home"; }
+                if CloudAccount.logged-in: SidebarItem { index: 3; library-tab: MyLibrary.tab-playlists; category: 2; label: @tr("Recommendations"); icon: "auto_awesome"; }
                 SidebarItem { index: 0; label: @tr("Search"); icon: "search"; }
                 SidebarItem { index: 2; label: @tr("Favorites"); icon: "favorite"; }
                 SidebarItem { index: 8; label: @tr("Recently Played"); icon: "history"; }
@@ -260,8 +261,37 @@ export component Sidebar inherits Rectangle {
                 SidebarItem { index: 3; library-tab: MyLibrary.tab-artists; label: @tr("Artists"); icon: "person"; }
                 SidebarItem { index: 1; label: @tr("Browse"); icon: "folder"; }
                 Divider {}
+                if !Nav.rail-compact: Text {
+                    text: @tr("Playlists");
+                    height: 28px;
+                    color: Theme.subtext0;
+                    font-size: Theme.font-size-sm;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
                 SidebarItem { index: 3; library-tab: MyLibrary.tab-playlists; category: Playlists.local-category; label: @tr("Local playlists"); icon: "queue_music"; }
-                SidebarItem { index: 3; library-tab: MyLibrary.tab-playlists; category: 0; label: @tr("NetEase Music"); icon: "library_music"; }
+                if !Nav.rail-compact: Text {
+                    text: @tr("NetEase Music") + " · "
+                        + (CloudAccount.logged-in ? CloudAccount.account-name : @tr("Signed out"));
+                    height: 28px;
+                    color: Theme.subtext0;
+                    font-size: Theme.font-size-sm;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                if !CloudAccount.logged-in: SidebarItem {
+                    index: 3; library-tab: MyLibrary.tab-playlists; category: 0;
+                    label: @tr("NetEase Music"); icon: "library_music";
+                }
+                if CloudAccount.logged-in: SidebarItem {
+                    index: 3; library-tab: MyLibrary.tab-playlists; category: 1;
+                    label: @tr("Created playlists"); icon: "playlist_play";
+                }
+                if CloudAccount.logged-in: SidebarItem {
+                    index: 3; library-tab: MyLibrary.tab-playlists; category: 0;
+                    label: @tr("Collected playlists"); icon: "library_music";
+                }
             }
         }
 

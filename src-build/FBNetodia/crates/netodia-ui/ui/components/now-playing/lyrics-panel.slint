@@ -34,7 +34,7 @@ export component LyricsPanel inherits Rectangle {
     in property <duration> bar-recolor-duration: Theme.dur-fast;
 
     // At 16ms, 0.13 keeps the previous 0.25-at-33ms glide speed with twice as many steps.
-    property <float> follow-step: Theme.lightweight ? 0.4 : clamp(0.13 * (Theme.frame-step / 16ms), 0.04, 0.25);
+    property <float> follow-step: Theme.static-backdrop ? 0.65 : clamp(0.13 * (Theme.frame-step / 16ms), 0.04, 0.25);
     property <int> revision: -1;
     property <length> edge-space: Lyrics.synced ? sv.visible-height / 2 : 0px;
 
@@ -343,7 +343,7 @@ export component LyricsPanel inherits Rectangle {
     // Only viewport movement follows the display. Stop at the pixel threshold: a geometric
     // sub-pixel tail would otherwise keep FemtoVG repainting the whole window indefinitely.
     Timer {
-        interval: Theme.lightweight ? 16ms : Theme.frame-step;
+        interval: Theme.static-backdrop ? 33ms : Theme.frame-step;
         running: Visualizer.window-shown && root.has-rows && !root.settled && root.suspend-ticks == 0;
         triggered => {
             if (Lyrics.active-index < 0) {

@@ -21,6 +21,10 @@ pub async fn create_playlist(
         .await
 }
 
+pub async fn home_playlists(db: &DbPool) -> Result<Vec<(i64, String)>, AppError> {
+    queries::playlist::home_playlists(db).await
+}
+
 pub async fn get_playlists(db: &DbPool) -> Result<Vec<playlist::PlaylistStats>, AppError> {
     queries::playlist::get_all_playlists(db).await
 }

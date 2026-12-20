@@ -26,6 +26,7 @@ pub(super) fn wire(ui: &AppWindow, state: &AppState, playlists_ui: &Arc<Playlist
         let Some(ui) = weak.upgrade() else { return };
         let category =
             crate::ui::tab_bar::clamp_tab(category, ui.global::<Playlists>().get_category_count());
+        crate::ui::nav_history::switch_grid(&ui, s.cloud.status().account.map(|a| a.id), category);
         let grid_request = {
             let _gate = pu.section.gate();
             pu.grid_job.lock().cancel();

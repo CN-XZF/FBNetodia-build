@@ -74,6 +74,11 @@ pub(super) use grid::{fetch_grid_stats, rebuild_grid};
 /// The returned handle is not a keepalive; see [`crate::ui::albums::install`].
 pub fn install(cx: ViewCtx<'_>) -> Arc<PlaylistsUi> {
     install_models(cx.app);
+    crate::ui::nav_history::switch_grid(
+        cx.app,
+        cx.state.cloud.status().account.map(|a| a.id),
+        cx.app.global::<Playlists>().get_category(),
+    );
     let playlists_ui =
         Arc::new(PlaylistsUi::new(cx.cover_thumbs.clone(), detail_artwork::blur_spec(cx.app)));
     playlists_ui.category.store(cx.app.global::<Playlists>().get_category(), Ordering::Release);

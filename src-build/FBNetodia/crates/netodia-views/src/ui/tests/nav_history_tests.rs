@@ -208,6 +208,7 @@ fn returning_to_two_search_visits_restores_their_own_query_anchor_and_focus() {
     let mut history = NavHistory::new();
     let search = section(0);
     let position = |query: &str, offset: f32, id: &str| SearchPosition {
+        filter: 1,
         query: query.to_owned(),
         scroll_anchor: offset,
         focused_track: id.to_owned(),

@@ -12,14 +12,13 @@ use crate::ui::albums::AlbumsUi;
 use crate::ui::artists::ArtistsUi;
 use crate::ui::callbacks::cross_tab_nav;
 use crate::ui::callbacks::macros::wire_row_flag;
-use crate::ui::callbacks::track_list::{play_displayed, wire_queue_actions, wire_toggle_column};
-use crate::ui::callbacks::{collect_track_ids, model_track_ids, next_sort, persist_view_sort};
+use crate::ui::callbacks::track_list::{wire_queue_actions, wire_toggle_column};
+use crate::ui::callbacks::{collect_track_ids, next_sort, persist_view_sort};
 use crate::ui::search::{self as search_ui_mod, SearchUi, apply, fetch};
 use crate::ui::track_list_view::view_id;
 use netodia_app::library;
 use netodia_app::services::settings::ViewSort;
 use netodia_app::state::AppState;
-use netodia_engine::player::engine::state::lock_state;
 use netodia_ui::{AppWindow, Search};
 
 /// Wire the cross-tab open / Top Result / row-action / sort / selection
@@ -35,7 +34,6 @@ pub(super) fn wire(
     wire_open_album(ui, state, albums_ui);
     wire_open_artist(ui, state, artists_ui);
     wire_open_top_result(ui);
-    wire_play_row(ui, state);
     wire_cloud_rows(ui, state, search_ui);
     wire_queue_actions(&g, state, collect_track_ids);
     wire_row_flags(ui, state, search_ui);
@@ -99,63 +97,19 @@ fn wire_open_top_result(ui: &AppWindow) {
     });
 }
 
-/// Loads the visible results into the queue and starts on the
-/// clicked track. Search keeps no Rust-side cache of what's on screen (the
-/// sort and the `show-all-tracks` cap are applied at render), so the ids
-/// come off the live model.
-fn wire_play_row(ui: &AppWindow, state: &AppState) {
-    let s = state.clone();
-    let weak = ui.as_weak();
-    ui.global::<Search>().on_play_row(move |track_id, idx| {
-        let Some(ui) = weak.upgrade() else { return };
-        let ids = model_track_ids(&ui.global::<Search>().get_tracks());
-        play_displayed(&s, view_id::SEARCH, ids, track_id, idx);
-    });
-}
-
-/// Cloud search rows keep their exact `NetEase` IDs and start the current result set through the
-/// buffered cloud playback path.
+/// Cloud favorite actions remain scoped to the account that owns the displayed result.
 fn wire_cloud_rows(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) {
-    let s = state.clone();
-    let su = search_ui.clone();
-    ui.global::<Search>().on_play_cloud_row(move |remote_id, _index| {
-        let Some(song_id) = crate::ui::util::parse_cloud_id(remote_id.as_str()) else {
-            return;
-        };
-        let ids = su
-            .state()
-            .last_results
-            .lock()
-            .as_ref()
-            .map(|results| results.tracks.iter().map(|track| track.id).collect::<Vec<_>>())
-            .unwrap_or_default();
-        if ids.is_empty() || !ids.contains(&song_id) {
-            return;
-        }
-        let request = s.cloud_playback.reserve_queue_selection();
-        let s = s.clone();
-        s.runtime.clone().spawn(async move {
-            let (volume, speed) = {
-                let player = lock_state(&s.player_state);
-                (player.effective_volume(), player.playback_speed)
-            };
-            if let Err(error) = s
-                .cloud_playback
-                .play_queue_reserved(request, &ids, song_id, false, volume, speed)
-                .await
-            {
-                log::warn!(
-                    "search::play_cloud_song({song_id}): {}",
-                    netodia_core::error::describe(&error)
-                );
-            }
-        });
-    });
-
     let s = state.clone();
     let su = search_ui.clone();
     let weak = ui.as_weak();
     ui.global::<Search>().on_toggle_cloud_favorite(move |remote_id, liked| {
+        let Some(ui) = weak.upgrade() else { return };
+        if ui.global::<Search>().get_local_source()
+            || su.result_account.load(std::sync::atomic::Ordering::Acquire)
+                != s.cloud.status().generation
+        {
+            return;
+        }
         let Some(song_id) = crate::ui::util::parse_cloud_id(remote_id.as_str()) else {
             return;
         };
@@ -180,7 +134,9 @@ fn wire_cloud_rows(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) 
             if s.cloud.status().generation != generation {
                 return;
             }
-            su.flip_favorite(song_id, liked);
+            if su.result_account.load(std::sync::atomic::Ordering::Acquire) == generation {
+                su.flip_favorite(song_id, liked);
+            }
             apply::apply_cloud_row_favorite(&weak, song_id, liked);
         });
     });

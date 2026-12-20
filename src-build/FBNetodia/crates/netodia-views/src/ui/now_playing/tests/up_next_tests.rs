@@ -166,3 +166,15 @@ fn an_id_the_queue_has_dropped_carries_nothing_off() {
 
     assert!(outgoing_row(SlideKind::Forward, &qvm, Some(99), None).is_none());
 }
+
+#[test]
+fn same_number_from_a_new_source_or_occurrence_refreshes_the_visible_queue() {
+    let old = queue(3, 0, RepeatMode::Off);
+    let mut new = old.clone();
+    assert!(!super::visible_entries_changed(&old, &new));
+    new.queue_tracks[1] = summary(2);
+    assert!(super::visible_entries_changed(&old, &new));
+    new = old.clone();
+    new.queue_tracks.push(summary(4));
+    assert!(super::visible_entries_changed(&old, &new));
+}

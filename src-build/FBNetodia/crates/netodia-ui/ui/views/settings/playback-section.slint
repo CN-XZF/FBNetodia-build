@@ -42,6 +42,12 @@ export component PlaybackSection inherits Rectangle {
     // Each row's pair, declared once and read by both the visibility term and the row. The
     // predicate is fed `label + " " + desc`, so a copy at either site can drift out of what
     // search matches on.
+    property <string> startup-label: @tr("Startup page");
+    property <string> startup-desc: @tr("Opening a file takes priority over this page.");
+    property <string> resume-label: @tr("Resume playback on startup");
+    property <string> resume-desc: @tr("Leave off to restore your position paused.");
+    property <bool> show-startup: row-visible(startup-label, startup-desc);
+    property <bool> show-resume: row-visible(resume-label, resume-desc);
     property <string> cloud-source-label: "网易云选源策略";
     property <string> cloud-source-desc: "原生播放优先会优先选择设备可原生播放的版本";
 
@@ -90,7 +96,7 @@ export component PlaybackSection inherits Rectangle {
     property <bool> show-crossfade-details: root.show-crossfade && Settings.crossfade-enabled;
 
     out property <bool> has-matches:
-        show-cloud-source || show-gapless || show-anim || show-crossfade || show-visualizer;
+        show-startup || show-resume || show-cloud-source || show-gapless || show-anim || show-crossfade || show-visualizer;
 
     // Wrapper so the root's preferred-height tracks the card's natural height —
     // a `Rectangle` sizes from a layout child, never from a conditional one.
@@ -98,6 +104,34 @@ export component PlaybackSection inherits Rectangle {
     VerticalLayout {
     if has-matches: SectionCard {
         title: root.card-title;
+
+        if root.show-startup: SettingRowStacked {
+            icon: "home";
+            label: root.startup-label;
+            description: root.startup-desc;
+            ChipGroup {
+                options: [@tr("Last page"), @tr("Home"), @tr("My Library"), @tr("Browse"),
+                          @tr("Favorites"), @tr("Recently Played"), @tr("Search"), @tr("Settings")];
+                manual: true;
+                selected-index: Settings.startup-idx;
+                selected(index) => {
+                    Settings.startup-idx = index;
+                    Settings.startup-selected(index);
+                }
+            }
+        }
+        if root.show-startup && root.show-resume: SectionDivider {}
+        if root.show-resume: SettingRow {
+            icon: "play_arrow";
+            label: root.resume-label;
+            description: root.resume-desc;
+            ToggleSwitch {
+                checked <=> Settings.resume-on-start;
+                toggled(v) => { Settings.resume-on-start-changed(v); }
+            }
+        }
+        if (root.show-startup || root.show-resume) && (root.show-cloud-source || root.show-gapless
+            || root.show-crossfade || root.show-anim || root.show-visualizer): SectionDivider {}
 
         if root.show-cloud-source: SettingRowStacked {
             icon: "graphic_eq";

@@ -86,11 +86,16 @@ def check_track_interaction():
     views = CRATES / "netodia-views/src/ui"
     for path, function in (
         ("callbacks/track_list.rs", "player_play_tracks_reserved"),
-        ("search/callbacks/results.rs", "play_queue_reserved"),
         ("playlists/callbacks/detail.rs", "play_queue_tracks_reserved"),
     ):
         route = read(views / path)
         assert route.index("reserve_queue_selection()") < route.index(function), path
+    groups = read(views / "search/callbacks/groups.rs")
+    assert "flagship::play_once(&self.state, &live, &track.key)" in groups
+    assert "flagship::play_search_group(" in groups
+    core = read(CRATES / "netodia-app/src/flagship.rs")
+    once = core.split("pub fn play_once(", 1)[1].split("pub fn play_search_group(", 1)[0]
+    assert once.index("scoped_track(") < once.index("reserve_queue_selection()") < once.index("play_scoped(")
     print("Track activation, overlay priority and playback dispatch rules OK")
 
 
@@ -114,7 +119,12 @@ def check_now_playing():
     assert "Visualizer.window-shown" in field and "!Theme.static-backdrop" in field
     assert "lightweight || root.motion-tier >= 3" in read(UI / "theme.slint")
     assert panel.count("Timer {") == panel.count("running: Visualizer.window-shown") >= 2
-    assert "running: Visualizer.window-shown" in read(parts / "up-next-list.slint")
+    assert "running: Visualizer.window-shown && !Theme.static-backdrop" in read(parts / "up-next-list.slint")
+    strip = read(parts / "visualizer-strip.slint")
+    assert "running: Visualizer.window-shown && (Player.vm.is_playing || !Visualizer.idle)" in strip
+    assert "Nav.now-playing-open ? 320ms : 230ms" in window
+    assert "if Visualizer.enabled && !Theme.lightweight" in view
+    assert "up-next-list := ListView" in read(parts / "up-next-list.slint")
     assert "StyledText {" in panel and "Lyrics.word-active" in panel
 
     views = CRATES / "netodia-views/src/ui"

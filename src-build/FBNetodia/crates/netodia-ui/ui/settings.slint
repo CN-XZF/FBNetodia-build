@@ -4,6 +4,10 @@
 // live on `SettingsPage`: values the user configures vs. how the page configuring them is navigated.
 
 export global Settings {
+    in-out property <int> startup-idx;
+    callback startup-selected(int);
+    in-out property <bool> resume-on-start;
+    callback resume-on-start-changed(bool);
     // Stable across runs — populated once at startup from `themes::registry()`.
     in property <[string]> theme-names;
     in-out property <int> theme-idx;

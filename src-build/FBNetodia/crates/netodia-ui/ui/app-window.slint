@@ -26,7 +26,8 @@ import { HeroChips } from "globals/hero-chips.slint";
 import { LibrarySettings, ScanPhase } from "globals/library-settings.slint";
 import { MyLibrary } from "globals/my-library.slint";
 import { Lyrics, LyricsState } from "globals/lyrics.slint";
-import { Nav, NavEnterFrom } from "globals/nav.slint";
+import { HomeView } from "views/home-view.slint";
+import { HomeItem, Nav, NavEnterFrom } from "globals/nav.slint";
 import { Onboarding } from "globals/onboarding.slint";
 import { Player } from "globals/player.slint";
 import { Playlists, PlaylistDetail, PlaylistPlaybackAction } from "globals/playlists.slint";
@@ -38,7 +39,7 @@ import { ArtistChoice, ArtistPicker } from "globals/artist-picker.slint";
 import { CloudTrackActions } from "globals/cloud-track-actions.slint";
 import { CloudEntityDetail } from "globals/cloud-entity-detail.slint";
 import { Queue, NowPlaying } from "globals/queue.slint";
-import { Search } from "globals/search.slint";
+import { Search, SourceSearchGroup, SourceSearchTrack } from "globals/search.slint";
 import { SettingsPage } from "globals/settings-page.slint";
 import { DragRegion, WindowChrome, MiniPlayer, CompositeScroll, PopupHighlight } from "globals/shell.slint";
 import { SignalPathUi } from "globals/signal-path.slint";
@@ -86,7 +87,7 @@ export {
     ArtistChoice, ArtistPicker,
     CloudTrackActions,
     CloudEntityDetail,
-    Theme, Settings, CloudAccount, SettingsPage, Player, HeroBackdrop, HeroChips, Equalizer, ReplayGain, Visualizer, SignalPathUi, SmartEditor, TagEditor, Nav, CompositeScroll, MiniPlayer, MyLibrary, Tracks, Browse, LibrarySettings, Dialog, WindowChrome, Queue, Notifications, NowPlaying, Favorites, RecentlyPlayed, Albums, AlbumDetail, Artists, ArtistDetail, Genres, GenreDetail, Playlists, PlaylistDetail, PopupHighlight, Search, NetodiaUpdater, RowCovers, Onboarding, Lyrics, Wrap, TrackColumnSizing, CardSelection, CardActions, CopyActions, Selection,
+    HomeItem, SourceSearchGroup, SourceSearchTrack, Theme, Settings, CloudAccount, SettingsPage, Player, HeroBackdrop, HeroChips, Equalizer, ReplayGain, Visualizer, SignalPathUi, SmartEditor, TagEditor, Nav, CompositeScroll, MiniPlayer, MyLibrary, Tracks, Browse, LibrarySettings, Dialog, WindowChrome, Queue, Notifications, NowPlaying, Favorites, RecentlyPlayed, Albums, AlbumDetail, Artists, ArtistDetail, Genres, GenreDetail, Playlists, PlaylistDetail, PopupHighlight, Search, NetodiaUpdater, RowCovers, Onboarding, Lyrics, Wrap, TrackColumnSizing, CardSelection, CardActions, CopyActions, Selection,
     TrackSummaryRow, TrackListRow, PlayerVm, QueueVm, QueueRow, FolderListRow, LyricRow,
     TrackColumns, TrackColumnLayout, TrackColumn,
     BrowseFolderRow, BreadcrumbRow, NotificationRow, TrackMetaRow,
@@ -178,6 +179,7 @@ export component AppWindow inherits Window {
     default-font-size: Theme.font-size-md;
 
     function view-title(idx: int) -> string {
+        if (idx == 11) { return @tr("Home"); }
         if (idx == 0) { return @tr("Search"); }
         if (idx == 1) { return @tr("Browse"); }
         if (idx == 2) { return @tr("Favorites"); }
@@ -240,7 +242,11 @@ export component AppWindow inherits Window {
     // A single reversible timeline. The panel holds its sheet and artwork until
     // the return flight lands, even when the user changes direction mid-flight.
     private property <float> detail-phase: Nav.now-playing-open ? 1.0 : 0.0;
-    animate detail-phase { duration: Theme.dur-spatial; easing: cubic-bezier(0.32, 0, 0.18, 1); }
+    animate detail-phase {
+        duration: !Visualizer.window-shown ? 0ms : Theme.lightweight ? 120ms
+            : Nav.now-playing-open ? 320ms : 230ms;
+        easing: cubic-bezier(0.32, 0, 0.18, 1);
+    }
     private property <bool> detail-mounted: !mini-switch.render-active
         && (Nav.now-playing-open || root.detail-phase > 0.0);
     private property <bool> flying: !Theme.lightweight && root.detail-phase > 0.0 && root.detail-phase < 1.0;
@@ -273,7 +279,8 @@ export component AppWindow inherits Window {
         triggered => { Theme.measure-motion(); }
     }
 
-    property <bool> watched-viz-active: Nav.now-playing-open && Visualizer.enabled;
+    property <bool> watched-viz-active: root.detail-mounted && Visualizer.window-shown
+        && Visualizer.enabled && !Theme.lightweight;
     changed watched-viz-active => {
         Visualizer.set-active(self.watched-viz-active);
     }
@@ -575,6 +582,13 @@ export component AppWindow inherits Window {
                     // One branch per nav index, `if` rather than `visible: false` so the
                     // Keep the active page mounted while the player covers it. Only navigation
                     // to another page releases its models and scroll state.
+                    if Nav.selected-index == 11: ViewTransition {
+                        visible: root.detail-phase < 1.0;
+                        width: parent.width;
+                        height: parent.height;
+                        enter-from: Nav.pending-enter-from;
+                        HomeView { width: 100%; height: 100%; }
+                    }
                     if Nav.selected-index == 0: ViewTransition {
                         visible: root.detail-phase < 1.0;
                         width: parent.width;
@@ -639,6 +653,7 @@ export component AppWindow inherits Window {
                         && Nav.selected-index != 3
                         && Nav.selected-index != 8
                         && Nav.selected-index != 9
+                        && Nav.selected-index != 11
                         : ViewTransition {
                         visible: root.detail-phase < 1.0;
                         width: parent.width;

@@ -113,6 +113,19 @@ pub async fn update_smart_criteria(
     .ok_or_else(|| AppError::not_found("Playlist", id))
 }
 
+/// Rank by plays of member tracks. We do not collect playlist-open telemetry.
+pub async fn home_playlists(db: &DbPool) -> Result<Vec<(i64, String)>, AppError> {
+    Ok(sqlx::query_as(
+        "SELECT p.id, p.name FROM playlists p
+         LEFT JOIN playlist_items pi ON pi.playlist_id = p.id
+         LEFT JOIN tracks t ON t.id = pi.track_id
+         GROUP BY p.id
+         ORDER BY COALESCE(SUM(t.play_count), 0) DESC, p.updated_at DESC, p.id DESC LIMIT 4",
+    )
+    .fetch_all(db.read())
+    .await?)
+}
+
 pub async fn get_all_playlists(db: &DbPool) -> Result<Vec<playlist::PlaylistStats>, AppError> {
     let playlists = sqlx::query_as::<_, playlist::PlaylistStats>(
         "SELECT * FROM playlist_stats ORDER BY updated_at DESC",

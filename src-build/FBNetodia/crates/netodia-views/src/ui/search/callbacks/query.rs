@@ -6,25 +6,41 @@ use std::sync::atomic::Ordering;
 
 use slint::ComponentHandle;
 
-use crate::ui::callbacks::macros::spawn_logged;
+use super::groups::Groups;
 use crate::ui::search::{self as search_ui_mod, SearchUi, apply, fetch};
-use netodia_app::state::AppState;
 use netodia_ui::{AppWindow, Search};
 
 /// Wire the query / debounce / show-all callbacks.
-pub(super) fn wire(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) {
+pub(super) fn wire(ui: &AppWindow, search_ui: &Arc<SearchUi>, groups: &Groups) {
     let g = ui.global::<Search>();
     let weak = ui.as_weak();
+
+    {
+        let weak = weak.clone();
+        g.on_select_source(move |filter| {
+            let Some(ui) = weak.upgrade() else { return };
+            let search = ui.global::<Search>();
+            if (0..=2).contains(&filter) && filter != search.get_source_filter() {
+                search.set_source_filter(filter);
+                search.set_local_source(filter == 1);
+                let query = search.get_query();
+                search.invoke_query_changed(query.clone());
+                search.invoke_commit_search(query);
+            }
+        });
+    }
 
     // A keystroke invalidates in-flight requests before the debounce can commit the new text.
     // Clear the rendered rows and selection on the same tick.
     {
         let su = search_ui.clone();
+        let groups = groups.clone();
         let weak = weak.clone();
         g.on_query_changed(move |text| {
             su.history_token.fetch_add(1, Ordering::Relaxed);
-            su.replace_fetch();
+
             if let Some(ui) = weak.upgrade() {
+                groups.clear(&ui);
                 let g = ui.global::<Search>();
                 g.set_show_all_tracks(false);
                 g.set_scroll_anchor(0.0);
@@ -37,48 +53,24 @@ pub(super) fn wire(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) 
         });
     }
     {
-        let s = state.clone();
-        let su = search_ui.clone();
+        let groups = groups.clone();
         let weak = weak.clone();
+        let su = search_ui.clone();
         g.on_commit_search(move |text| {
-            let s = s.clone();
-            let su = su.clone();
-            let weak = weak.clone();
-            let q = text.to_string();
-            // The commit, not `query-changed` beside it, which fires per
-            // keystroke. Behind the view's 300 ms debounce or an Enter press.
-            // Reset selection if this commit targets a different
-            // query than the one whose results currently populate
-            // the model. Previous selection ids reference tracks
-            // that may not appear in the new result set, so the
-            // "{N} selected" pill would lie. Compare against the
-            // cached `last_query` (not `Search.query`, which is
-            // the live keystroke text — they're equal at commit
-            // time only when the throttle Timer just fired against
-            // a quiet field).
-            if q.trim() != su.state().last_query.lock().as_str()
-                && let Some(ui) = weak.upgrade()
-            {
-                search_ui_mod::clear_selection(&ui, &su);
-            }
             let Some(ui) = weak.upgrade() else { return };
-            if ui.global::<netodia_ui::Nav>().get_selected_index() != 0 {
-                return;
-            }
-            let (request, cancellation) = su.replace_fetch();
             let g = ui.global::<Search>();
-            if q.trim().is_empty() {
-                apply::clear_results_on_ui(&ui);
+            let keyword = text.trim();
+            if ui.global::<netodia_ui::Nav>().get_selected_index() != 0
+                || keyword != g.get_query().trim()
+            {
                 return;
             }
-            g.set_failed(false);
-            g.set_results_ready(false);
-            g.set_loading(true);
-            spawn_logged!(
-                s,
-                "search::commit",
-                fetch::kick_search(&s, &su, &weak, q, request, cancellation)
-            );
+            groups.clear(&ui);
+            apply::clear_results_on_ui(&ui);
+            search_ui_mod::clear_selection(&ui, &su);
+            if !keyword.is_empty() {
+                groups.commit(&ui, keyword.to_owned());
+            }
         });
     }
     {

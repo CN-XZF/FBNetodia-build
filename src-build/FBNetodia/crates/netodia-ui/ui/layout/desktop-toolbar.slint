@@ -74,7 +74,7 @@ export component DesktopToolbar inherits Rectangle {
                         if (Nav.selected-index == 0) { Search.restore-input = true; }
                     }
                 }
-                placeholder: @tr("Search NetEase Music");
+                placeholder: Search.local-source ? @tr("Search local music") : @tr("Search NetEase Music");
                 blur-trigger: Search.blur-search-tick;
                 edited(t) => {
                     root.show-search();

@@ -52,6 +52,7 @@ pub fn apply_results_to_slint(
     let cache = request.map(|request| (request, results.clone()));
     let search_ui = search_ui.clone();
     let generation = search_ui.fetch_token.load(Ordering::Acquire);
+    let cached_account = search_ui.result_account.load(Ordering::Acquire);
 
     let weak = weak.clone();
     let _ = slint::invoke_from_event_loop(move || {
@@ -61,11 +62,14 @@ pub fn apply_results_to_slint(
             || g.get_query().trim() != expected
             || search_ui.fetch_token.load(Ordering::Acquire)
                 != cache.as_ref().map_or(generation, |((token, _, _), _)| *token)
+            || (cache.is_none()
+                && search_ui.result_account.load(Ordering::Acquire) != cached_account)
         {
             return;
         }
         if let Some(((_, account, account_task), results)) = cache {
             if account_task.is_cancelled() {
+                g.set_account_changed(true);
                 g.set_loading(false);
                 g.set_failed(true);
                 g.set_results_ready(true);
@@ -192,6 +196,7 @@ fn clear_result_models(g: &Search) {
     g.set_tracks_total(0);
     clear_top_result(g);
     g.set_failed(false);
+    g.set_account_changed(false);
     g.set_loading(false);
 }
 
@@ -217,6 +222,9 @@ pub fn apply_row_favorite(weak: &Weak<AppWindow>, id: i64, fav: bool) {
 pub fn apply_cloud_row_favorite(weak: &Weak<AppWindow>, id: i64, fav: bool) {
     let key = id.to_string();
     let _ = weak.upgrade_in_event_loop(move |ui| {
+        if ui.global::<Search>().get_local_source() {
+            return;
+        }
         crate::ui::model_patch::patch_rows_where(
             &ui.global::<Search>().get_tracks(),
             "Search cloud favorite",

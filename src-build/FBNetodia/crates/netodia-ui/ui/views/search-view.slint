@@ -1,15 +1,17 @@
 import { Dialog } from "../globals/dialog.slint";
 import { Nav } from "../globals/nav.slint";
+import { Player } from "../globals/player.slint";
 import { Queue } from "../globals/queue.slint";
 import { CloudEntityDetail } from "../globals/cloud-entity-detail.slint";
 import { ScrollView } from "../components/touch-scroll-view.slint";
+import { CloudAccount } from "../settings.slint";
+import { SourceGroup } from "search/source-group.slint";
 import { Theme } from "../theme.slint";
 import { Search } from "../globals/search.slint";
 import { ActionPill, PillButton } from "../components/action-pill.slint";
 import { HorizontalCardStrip } from "../components/grid/horizontal-card-strip.slint";
 import { OverlayScrollbar } from "../components/overlay-scrollbar.slint";
 import { RecentSearches } from "search/recent-searches.slint";
-import { NoResults } from "search/no-results.slint";
 import { TopResultCard } from "search/top-result-card.slint";
 import { SongsSection } from "search/songs-section.slint";
 
@@ -84,11 +86,55 @@ export component SearchView inherits Rectangle {
                 padding-bottom: Theme.pad-lg;
                 spacing: Theme.pad-lg;
 
+                HorizontalLayout {
+                    alignment: start;
+                    ActionPill {
+                        PillButton {
+                            text: @tr("All");
+                            active: Search.source-filter == 0;
+                            clicked => { Search.select-source(0); }
+                        }
+                        PillButton {
+                            text: @tr("Local music");
+                            active: Search.source-filter == 1;
+                            clicked => { Search.select-source(1); }
+                        }
+                        PillButton {
+                            text: @tr("NetEase Music");
+                            active: Search.source-filter == 2;
+                            clicked => { Search.select-source(2); }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+                    ActionPill {
+                        if Search.source-filter != 2: PillButton {
+                            text: @tr("Continue local queue");
+                            clicked => { Search.resume-source(1); }
+                        }
+                        if Search.source-filter != 1 && CloudAccount.logged-in: PillButton {
+                            text: @tr("Continue NetEase queue");
+                            clicked => { Search.resume-source(2); }
+                        }
+                    }
+                }
+                if Player.vm.has_track: Text {
+                    text: @tr("Playing from {}",
+                        Player.vm.track.file_path == "" ? @tr("NetEase Music") : @tr("Local music"))
+                        + (Player.vm.next_title == "" || Player.vm.sleep_at_track_end ? ""
+                            : " · " + @tr("Next: {}", Player.vm.next_title));
+                    color: Theme.subtext0;
+                    overflow: elide;
+                }
+                for result in Search.source-groups: SourceGroup { group: result; }
+
                 // The chips wrap against the column's content width, which the layout fixes
                 // independently of them, so handing it over is a derivation rather than a
                 // cycle — and a plain binding, so the strip owes no width mirror.
                 if Search.query == "" && Search.recent-rows.length == 0: Text {
-                    text: @tr("Search NetEase Music");
+                    text: Search.source-filter == 2 ? @tr("Search NetEase Music") : @tr("Search");
                     color: Theme.subtext0;
                     font-size: Theme.font-size-lg;
                     horizontal-alignment: center;
@@ -99,7 +145,7 @@ export component SearchView inherits Rectangle {
                     avail-width: root.width - 2 * Theme.pad-lg;
                 }
 
-                if Search.loading && Search.query != "": HorizontalLayout {
+                if Search.loading && Search.query != "" && Search.source-groups.length == 0: HorizontalLayout {
                     vertical-stretch: 0;
                     alignment: center;
                     padding-top: Theme.pad-lg;
@@ -110,36 +156,9 @@ export component SearchView inherits Rectangle {
                     }
                 }
 
-                if Search.failed && !Search.loading && Search.query != "": VerticalLayout {
-                    spacing: Theme.pad-md;
-                    Text {
-                        text: @tr("Search unavailable. Check your connection and try again.");
-                        color: Theme.text;
-                        horizontal-alignment: center;
-                        wrap: word-wrap;
-                    }
-                    HorizontalLayout {
-                        alignment: center;
-                        ActionPill {
-                            PillButton {
-                                text: @tr("Retry");
-                                clicked => {
-                                    Search.failed = false;
-                                    Search.commit-search(Search.query);
-                                }
-                            }
-                        }
-                    }
-                }
-                if !Search.failed && !Search.loading && Search.query != ""
-                    && Search.tracks.length == 0
-                    && Search.album-rows.length == 0
-                    && Search.artist-rows.length == 0
-                    && Search.top-kind == "": NoResults { }
-
                 // The Top Result subtree unmounts entirely with no top result, so the
                 // Songs column claims the full width naturally.
-                if !Search.failed && !Search.loading && (Search.top-kind != "" || Search.tracks.length > 0): HorizontalLayout {
+                if Search.source-filter != 0 && !Search.failed && !Search.loading && (Search.top-kind != "" || Search.tracks.length > 0): HorizontalLayout {
                     vertical-stretch: 0;
                     spacing: Theme.pad-lg;
                     alignment: stretch;
@@ -149,7 +168,7 @@ export component SearchView inherits Rectangle {
                     SongsSection { }
                 }
 
-                if !Search.failed && !Search.loading && Search.album-rows.length > 0: HorizontalCardStrip {
+                if Search.source-filter != 0 && !Search.failed && !Search.loading && Search.album-rows.length > 0: HorizontalCardStrip {
                     heading: @tr("Albums");
                     rows: Search.album-rows;
                     card-width: 160px;
@@ -166,7 +185,7 @@ export component SearchView inherits Rectangle {
                     // play-clicked unused (no play-overlay).
                 }
 
-                if !Search.failed && !Search.loading && Search.artist-rows.length > 0: HorizontalCardStrip {
+                if Search.source-filter != 0 && !Search.failed && !Search.loading && Search.artist-rows.length > 0: HorizontalCardStrip {
                     heading: @tr("Artists");
                     rows: Search.artist-rows;
                     card-width: 160px;
