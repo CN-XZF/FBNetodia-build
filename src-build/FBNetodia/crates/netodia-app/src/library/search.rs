@@ -23,7 +23,11 @@ pub async fn search_group(
     source: &SourceScope,
     next_page: Option<&str>,
 ) -> SearchGroup {
-    let result = if !request.sources.contains(source) {
+    let combined = request.sources.iter().any(|other| other.platform() != source.platform());
+    let signed_in = matches!(source, SourceScope::NetEase { account: Some(_), .. });
+    let result = if !request.sources.contains(source)
+        || (combined && !source.platform().allows(Operation::AggregateSearch, signed_in, true))
+    {
         SearchGroupState::Failed(SearchFailure::Denied)
     } else if request.keyword.trim().is_empty() {
         SearchGroupState::Ready { tracks: Vec::new(), next_page: None }

@@ -19,7 +19,15 @@ pub enum Operation {
     ReadLibrary,
     FavoriteTrack,
     SubscribePlaylist,
+    /// Legacy local editor. Never infer individual cloud grants from this flag.
     EditTracks,
+    AddTrack,
+    RemoveTrack,
+    ReorderTracks,
+    UnsubscribePlaylist,
+    AggregateSearch,
+    Preview,
+    PremiumQuality,
     Lyrics,
     Play,
     Mix,
@@ -86,6 +94,10 @@ impl Platform {
                     | Op::ReadLibrary
                     | Op::FavoriteTrack
                     | Op::EditTracks
+                    | Op::AddTrack
+                    | Op::RemoveTrack
+                    | Op::ReorderTracks
+                    | Op::AggregateSearch
                     | Op::Lyrics
                     | Op::Play
                     | Op::Mix
@@ -93,6 +105,13 @@ impl Platform {
             Login::QrPhoneOrEmail => match op {
                 Op::Login | Op::Search | Op::Lyrics | Op::Play => true,
                 Op::ReadLibrary | Op::FavoriteTrack | Op::SubscribePlaylist => signed_in,
+                Op::UnsubscribePlaylist => signed_in,
+                Op::AddTrack
+                | Op::RemoveTrack
+                | Op::ReorderTracks
+                | Op::AggregateSearch
+                | Op::Preview
+                | Op::PremiumQuality => false,
                 Op::EditTracks | Op::Mix | Op::Website => false,
             },
         }
@@ -151,7 +170,9 @@ mod tests {
     #[test]
     fn external_connectors_cannot_gain_access_from_an_account_or_a_numeric_id() {
         for platform in [Platform::QqMusic, Platform::Kugou, Platform::Spotify, Platform::Qishui] {
+            assert_eq!(platform.login(), Login::ExternalOnly);
             assert!(platform.allows(Operation::Website, false, true));
+            assert!(!platform.allows(Operation::Website, true, false));
             for op in [
                 Operation::Login,
                 Operation::Search,
@@ -159,11 +180,22 @@ mod tests {
                 Operation::FavoriteTrack,
                 Operation::SubscribePlaylist,
                 Operation::EditTracks,
+                Operation::AddTrack,
+                Operation::RemoveTrack,
+                Operation::ReorderTracks,
+                Operation::UnsubscribePlaylist,
+                Operation::AggregateSearch,
+                Operation::Preview,
+                Operation::PremiumQuality,
                 Operation::Lyrics,
                 Operation::Play,
                 Operation::Mix,
             ] {
-                assert!(!platform.allows(op, true, true));
+                for signed_in in [false, true] {
+                    for resource in [false, true] {
+                        assert!(!platform.allows(op, signed_in, resource), "{platform:?} {op:?}");
+                    }
+                }
             }
             let key = TrackKey { platform, original: "12".into() };
             assert!(key.local_entry().is_err());

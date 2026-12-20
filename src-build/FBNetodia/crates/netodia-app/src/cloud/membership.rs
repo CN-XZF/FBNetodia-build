@@ -29,9 +29,9 @@ impl SubscriptionTarget {
     }
 }
 
-fn permitted(account: i64, owner: i64) -> bool {
+fn permitted(account: i64, owner: i64, wanted: bool) -> bool {
     Platform::NetEase.allows(
-        Operation::SubscribePlaylist,
+        if wanted { Operation::SubscribePlaylist } else { Operation::UnsubscribePlaylist },
         account > 0,
         owner > 0 && owner != account,
     )
@@ -71,7 +71,10 @@ impl CloudService {
         let status = self.status();
         let account = status.account?.id;
         let expected = list.subscription.clone()?;
-        if generation != status.generation || list.id <= 0 || !permitted(account, expected.owner) {
+        if generation != status.generation
+            || list.id <= 0
+            || !permitted(account, expected.owner, !expected.subscribed)
+        {
             return None;
         }
         Some(SubscriptionTarget {
@@ -110,16 +113,16 @@ impl CloudService {
             return Err(stale());
         }
         let (uid, token) = self.verified_writer(target.generation).await?;
+        let wanted = !target.expected.subscribed;
         let read = || async {
             let info = self
                 .account_request_in_generation(self.client.playlist_subscription(id), token.clone())
                 .await?;
-            if !permitted(uid, info.owner) || info.owner != target.expected.owner {
+            if !permitted(uid, info.owner, wanted) || info.owner != target.expected.owner {
                 return Err(stale());
             }
             Ok(info.subscribed)
         };
-        let wanted = !target.expected.subscribed;
         let current = read().await?;
         let send = self.account_request_in_generation(
             self.client.subscribe_playlist(id, wanted),
@@ -246,9 +249,11 @@ mod tests {
 
     #[test]
     fn missing_authority_and_own_playlists_stay_read_only() {
-        assert!(!permitted(10, 10));
-        assert!(!permitted(10, 0));
-        assert!(!permitted(0, 10));
-        assert!(permitted(10, 11));
+        assert!(!permitted(10, 10, true));
+        assert!(!permitted(10, 0, true));
+        assert!(!permitted(0, 10, true));
+        assert!(permitted(10, 11, true));
+        assert!(permitted(10, 11, false));
+        assert!(!permitted(10, 10, false));
     }
 }
