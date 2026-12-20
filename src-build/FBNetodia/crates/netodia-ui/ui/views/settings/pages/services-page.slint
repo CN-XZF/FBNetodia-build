@@ -14,8 +14,15 @@ export component ServicesPage inherits Rectangle {
     vertical-stretch: 0;
 
     private property <string> websites: @tr("Official websites");
-    private property <bool> show-links: SettingsPage.row-visible(@tr("Services"), root.websites,
-        "QQ音乐 QQ Music 酷狗音乐 Kugou Spotify 汽水音乐 Qishui", SettingsPage.search-query);
+    pure function matches-service(index: int, names: string) -> bool {
+        return SettingsPage.row-visible(@tr("Services"), root.websites,
+            names + " " + Nav.platform-domains[index], SettingsPage.search-query);
+    }
+    private property <bool> show-qq: matches-service(0, "QQ音乐 QQ Music");
+    private property <bool> show-kugou: matches-service(1, "酷狗音乐 Kugou");
+    private property <bool> show-spotify: matches-service(2, "Spotify");
+    private property <bool> show-qishui: matches-service(3, "汽水音乐 Qishui");
+    private property <bool> show-links: root.show-qq || root.show-kugou || root.show-spotify || root.show-qishui;
     out property <bool> has-matches: lyrics.has-matches || account.has-matches || root.show-links;
 
     // See `library-page.slint` for why the cards live in columns that place
@@ -31,41 +38,45 @@ export component ServicesPage inherits Rectangle {
             account := NeteaseAccountSection { tab-name: @tr("Services"); }
             if root.show-links: SectionCard {
                 title: root.websites;
-                SettingRow {
+                if root.show-qq: SettingRow {
                     icon: "link";
                     label: "QQ音乐";
-                    description: "y.qq.com · " + @tr("Website only. No in-app sign-in or sync.");
+                    description: Nav.platform-domains[0] + " · " + @tr("Website only. No in-app sign-in or sync.");
                     SectionButton {
+                        button-enabled: Nav.platform-website-enabled[0];
                         label: @tr("Open in browser");
                         primary: false;
                         clicked => { Nav.open-platform(0); }
                     }
                 }
-                SettingRow {
+                if root.show-kugou: SettingRow {
                     icon: "link";
                     label: "酷狗音乐";
-                    description: "www.kugou.com · " + @tr("Website only. No in-app sign-in or sync.");
+                    description: Nav.platform-domains[1] + " · " + @tr("Website only. No in-app sign-in or sync.");
                     SectionButton {
+                        button-enabled: Nav.platform-website-enabled[1];
                         label: @tr("Open in browser");
                         primary: false;
                         clicked => { Nav.open-platform(1); }
                     }
                 }
-                SettingRow {
+                if root.show-spotify: SettingRow {
                     icon: "link";
                     label: "Spotify";
-                    description: "open.spotify.com · " + @tr("Website only. No in-app sign-in or sync.");
+                    description: Nav.platform-domains[2] + " · " + @tr("Website only. No in-app sign-in or sync.");
                     SectionButton {
+                        button-enabled: Nav.platform-website-enabled[2];
                         label: @tr("Open in browser");
                         primary: false;
                         clicked => { Nav.open-platform(2); }
                     }
                 }
-                SettingRow {
+                if root.show-qishui: SettingRow {
                     icon: "link";
                     label: "汽水音乐";
-                    description: "www.douyin.com/qishui · " + @tr("Website only. No in-app sign-in or sync.");
+                    description: Nav.platform-domains[3] + " · " + @tr("Website only. No in-app sign-in or sync.");
                     SectionButton {
+                        button-enabled: Nav.platform-website-enabled[3];
                         label: @tr("Open in browser");
                         primary: false;
                         clicked => { Nav.open-platform(3); }

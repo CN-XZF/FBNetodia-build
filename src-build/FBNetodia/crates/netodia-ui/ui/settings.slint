@@ -575,6 +575,9 @@ export global Settings {
 // Account state for the direct NetEase client. Credentials stay in the views layer and are never
 // part of application settings; this global carries display state and intent callbacks only.
 export global CloudAccount {
+    // Preserve the selected method when Settings is remounted, never its password.
+    in-out property <int> login-mode: 2;
+    out property <bool> qr-mode: root.login-mode == 2;
     in-out property <string> account-name;
     in-out property <string> notice;
     in-out property <bool> logged-in;

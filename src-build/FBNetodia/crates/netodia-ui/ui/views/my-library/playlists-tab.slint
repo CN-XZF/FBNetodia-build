@@ -59,7 +59,9 @@ export component MyLibraryPlaylistsTab inherits Rectangle {
         if !Playlists.local && Playlists.category != 3: HorizontalLayout {
             spacing: Theme.pad-sm;
             Text {
-                text: @tr("NetEase Music") + " · " + @tr("Read-only tracks")
+                text: @tr("NetEase Music")
+                    + (CloudAccount.logged-in && CloudAccount.account-name != "" ? " · " + CloudAccount.account-name : "")
+                    + " · " + @tr("Read-only tracks")
                     + (Playlists.last-refresh == "" ? "" : " · " + Playlists.last-refresh);
                 color: Theme.subtext0;
                 overflow: elide;

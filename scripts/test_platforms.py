@@ -31,6 +31,22 @@ class PlatformContracts(unittest.TestCase):
         self.assertEqual(re.findall(r"Nav.open-platform\((\d)\)", page), list("0123"))
         self.assertEqual(page.count("Website only. No in-app sign-in or sync."), 4)
         self.assertIn("Platform::website(index)", source(VIEWS / "callbacks/mod.rs"))
+        for index in range(4):
+            self.assertIn(f"Nav.platform-domains[{index}]", page)
+            self.assertIn(f"Nav.platform-website-enabled[{index}]", page)
+        self.assertNotIn("https://", page)
+
+    def test_qr_polling_is_scoped_to_the_visible_account_form(self):
+        shell = source(UI / "app-window.slint")
+        active = shell.split("watched-qr-login-page-active:", 1)[1].split(";", 1)[0]
+        for guard in ("!Nav.now-playing-open", "SettingsPage.tab-services",
+                      'SettingsPage.search-query == ""', "CloudAccount.qr-mode"):
+            self.assertIn(guard, active)
+        form = source(UI / "views/settings/netease-account-section.slint")
+        self.assertIn("CloudAccount.cancel-qr-login()", form)
+        self.assertEqual(form.count("CloudAccount.start-qr-login()"), 1)
+        self.assertIn('changed login-mode => { root.password = ""; }', form)
+        self.assertEqual(form.count("if (!root.can-submit"), 2)
 
     def test_no_unconfirmed_playlist_mutation_or_write_retry(self):
         client = source(CRATES / "netodia-net/src/netease/client.rs")

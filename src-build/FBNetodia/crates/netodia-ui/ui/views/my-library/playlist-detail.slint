@@ -47,7 +47,8 @@ export component PlaylistDetailBody inherits Rectangle {
                 : PlaylistDetail.confirm-subscription ? @tr("NetEase Music") + " · #" + PlaylistDetail.playlist.remote_id + " · " + PlaylistDetail.playlist.name
                 : PlaylistDetail.sync-message != "" ? PlaylistDetail.sync-message
                 : PlaylistDetail.sync-confirmed ? @tr("NetEase collection verified")
-                : @tr("Read-only tracks") + " · " + PlaylistDetail.last-refresh;
+                : @tr("NetEase Music") + " · " + @tr("Read-only tracks")
+                    + (PlaylistDetail.last-refresh == "" ? "" : " · " + PlaylistDetail.last-refresh);
         }
         VerticalLayout {
             alignment: center;
