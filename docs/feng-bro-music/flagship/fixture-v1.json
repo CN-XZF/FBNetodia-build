@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "request": {
+    "id": 3,
+    "keyword": "合成曲目",
+    "sources": [
+      { "platform": "Local" },
+      { "platform": "NetEase", "account": "7", "generation": 9 }
+    ]
+  },
+  "groups": [
+    {
+      "request_id": 3,
+      "source": { "platform": "Local" },
+      "state": "Ready",
+      "tracks": [
+        { "key": { "platform": "Local", "original": "42" }, "title": "合成曲目", "artist": null }
+      ],
+      "next_page": null
+    },
+    {
+      "request_id": 3,
+      "source": { "platform": "NetEase", "account": "7", "generation": 9 },
+      "state": "Ready",
+      "tracks": [
+        { "key": { "platform": "NetEase", "original": "42" }, "title": "合成曲目", "artist": null }
+      ],
+      "next_page": null
+    }
+  ],
+  "examples": {
+    "loading": {
+      "request_id": 3,
+      "source": { "platform": "Local" },
+      "state": "Loading"
+    },
+    "empty": {
+      "request_id": 3,
+      "source": { "platform": "Local" },
+      "state": "Ready",
+      "tracks": [],
+      "next_page": null
+    },
+    "offline": {
+      "request_id": 3,
+      "source": { "platform": "NetEase", "account": "7", "generation": 9 },
+      "state": "Failed",
+      "reason": "Offline"
+    },
+    "expired": {
+      "request_id": 4,
+      "source": { "platform": "NetEase", "account": null, "generation": 10 },
+      "state": "Failed",
+      "reason": "SessionChanged"
+    },
+    "late_group": {
+      "group_index": 1,
+      "live_source": { "platform": "NetEase", "account": "7", "generation": 10 },
+      "apply": false
+    },
+    "read_only": {
+      "playlist": { "platform": "NetEase", "account": "7", "original": "42" },
+      "operation": "EditTracks",
+      "allowed": false
+    },
+    "start_local": {
+      "track": { "platform": "Local", "original": "42" },
+      "request_state": "Started",
+      "bottom_bar": { "actual_track": { "platform": "Local", "original": "42" }, "status": "Playing" }
+    },
+    "browse_netease": {
+      "playlist": { "platform": "NetEase", "account": "7", "original": "42" },
+      "bottom_bar": { "actual_track": { "platform": "Local", "original": "42" }, "status": "Playing" }
+    },
+    "wrong_source": {
+      "track": { "platform": "NetEase", "original": "42" },
+      "request_state": "Failed",
+      "reason": "Denied"
+    },
+    "missing_local": {
+      "track": { "platform": "Local", "original": "43" },
+      "request_state": "Failed",
+      "reason": "TrackMissing"
+    }
+  }
+}

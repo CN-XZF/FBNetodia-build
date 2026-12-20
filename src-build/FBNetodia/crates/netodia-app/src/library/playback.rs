@@ -120,7 +120,7 @@ pub async fn player_play_tracks_reserved(
         }
     };
     if switching {
-        return switch_to_local(ctx, request, first, seat).await;
+        return switch_to_local(ctx, request, first, seat).await.map(|_| ());
     }
     netodia_engine::player::engine::actions::emit_and_execute_reserved(
         &ctx.engine,
@@ -132,14 +132,14 @@ pub async fn player_play_tracks_reserved(
     Ok(())
 }
 
-/// Keep the cloud queue intact until the requested local file has opened and
-/// buffered. No database or decoder work is done under the execution lock.
-async fn switch_to_local(
+/// Keep the current queue intact until the local file has opened and buffered.
+/// Returns whether the engine accepted the request.
+pub(crate) async fn switch_to_local(
     ctx: &PlaybackContext,
     request: u64,
     track: Arc<TrackSummary>,
     seat: impl FnOnce(&mut PlayerState) -> Vec<PlayerAction>,
-) -> Result<(), AppError> {
+) -> Result<bool, AppError> {
     use netodia_audio::player::source::buffered::BufferedAudioSource;
     use netodia_audio::player::source::file_decode::FileDecoder;
 
@@ -154,12 +154,13 @@ async fn switch_to_local(
         let state = lock_state(&ctx.player_state);
         (state.effective_volume(), state.playback_speed)
     };
-    if ctx.engine.play_prepared_source(request, source, volume, speed, None, track.as_ref().into())
-    {
+    let started =
+        ctx.engine.play_prepared_source(request, source, volume, speed, None, track.as_ref().into());
+    if started {
         // The prepared decoder is already on deck. Only publish state here.
         drop(with_state_emit(&ctx.player_state, &ctx.sinks, seat));
     }
-    Ok(())
+    Ok(started)
 }
 
 pub fn player_play(ctx: &PlaybackContext) -> Result<(), AppError> {

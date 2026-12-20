@@ -12,6 +12,7 @@
 pub mod cloud;
 pub mod cloud_playback;
 pub mod cloud_roaming;
+pub mod flagship;
 pub mod library;
 pub mod platforms;
 pub mod services;
