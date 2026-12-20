@@ -279,6 +279,13 @@ impl Groups {
                     return;
                 };
                 let refresh_details = details.is_some();
+                // Keep favorite/rating changes made while the new page was in flight.
+                if token.is_some()
+                    && refresh_details
+                    && let Some(cached) = this.search.state().last_results.lock().clone()
+                {
+                    group.details = Some(cached);
+                }
                 group.apply(result, details);
                 if refresh_details && let Some(details) = &group.details {
                     let (generation, token) = match live {
@@ -386,8 +393,8 @@ impl Groups {
     fn watch_account(&self) {
         let this = self.clone();
         let mut account = self.state.cloud.subscribe();
+        let mut generation = account.borrow_and_update().generation;
         self.state.task_tracker.spawn(async move {
-            let mut generation = account.borrow_and_update().generation;
             loop {
                 tokio::select! {
                     () = this.state.shutdown_token.cancelled() => return,

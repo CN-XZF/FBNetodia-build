@@ -80,3 +80,12 @@ class DesktopContractTests(unittest.TestCase):
             self.assertIn(f"flagship::{command}(", callbacks)
         self.assertIn("result.belongs_to(&active.request, &live)", callbacks)
         self.assertIn("Player.vm.next_title", view)
+
+    def test_late_favorite_cannot_patch_another_account_or_local_result(self):
+        callbacks = CRATES / "netodia-views/src/ui/search/callbacks/results.rs"
+        handler = callbacks.read_text().split("on_toggle_cloud_favorite", 1)[1]
+        self.assertLess(handler.index("row.file_path.is_empty()"), handler.index("s.cloud.like("))
+        delivery = handler.split("weak.upgrade_in_event_loop", 1)[1].split("su.flip_favorite", 1)[0]
+        for guard in ("get_source_filter() == 2", "s.cloud.status().generation == generation",
+                      "su.result_account.load"):
+            self.assertIn(guard, delivery)

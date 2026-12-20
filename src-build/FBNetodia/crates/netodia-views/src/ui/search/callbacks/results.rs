@@ -104,9 +104,9 @@ fn wire_cloud_rows(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) 
     let weak = ui.as_weak();
     ui.global::<Search>().on_toggle_cloud_favorite(move |remote_id, liked| {
         let Some(ui) = weak.upgrade() else { return };
-        if ui.global::<Search>().get_local_source()
-            || su.result_account.load(std::sync::atomic::Ordering::Acquire)
-                != s.cloud.status().generation
+        let generation = s.cloud.status().generation;
+        if ui.global::<Search>().get_source_filter() != 2
+            || su.result_account.load(std::sync::atomic::Ordering::Acquire) != generation
         {
             return;
         }
@@ -116,7 +116,11 @@ fn wire_cloud_rows(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) 
         let s = s.clone();
         let su = su.clone();
         let weak = weak.clone();
-        let generation = s.cloud.status().generation;
+        if !su.state().last_results.lock().as_ref().is_some_and(|results| {
+            results.tracks.iter().any(|row| row.id == song_id && row.file_path.is_empty())
+        }) {
+            return;
+        }
         s.runtime.clone().spawn(async move {
             if let Err(error) = s.cloud.like(song_id, liked, generation).await {
                 if s.cloud.status().generation == generation {
@@ -134,10 +138,15 @@ fn wire_cloud_rows(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) 
             if s.cloud.status().generation != generation {
                 return;
             }
-            if su.result_account.load(std::sync::atomic::Ordering::Acquire) == generation {
-                su.flip_favorite(song_id, liked);
-            }
-            apply::apply_cloud_row_favorite(&weak, song_id, liked);
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                if ui.global::<Search>().get_source_filter() == 2
+                    && s.cloud.status().generation == generation
+                    && su.result_account.load(std::sync::atomic::Ordering::Acquire) == generation
+                {
+                    su.flip_favorite(song_id, liked);
+                    apply::apply_cloud_row_favorite(&ui, song_id, liked);
+                }
+            });
         });
     });
 }

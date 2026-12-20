@@ -219,24 +219,19 @@ pub fn apply_row_favorite(weak: &Weak<AppWindow>, id: i64, fav: bool) {
 
 /// Cloud search IDs cross Slint as decimal strings; compare that exact ID instead of the clamped
 /// 32-bit `id` used by local track-list actions.
-pub fn apply_cloud_row_favorite(weak: &Weak<AppWindow>, id: i64, fav: bool) {
+pub fn apply_cloud_row_favorite(ui: &AppWindow, id: i64, fav: bool) {
     let key = id.to_string();
-    let _ = weak.upgrade_in_event_loop(move |ui| {
-        if ui.global::<Search>().get_local_source() {
-            return;
-        }
-        crate::ui::model_patch::patch_rows_where(
-            &ui.global::<Search>().get_tracks(),
-            "Search cloud favorite",
-            |row: &mut UiTrackListRow| {
-                if row.remote_id.as_str() != key {
-                    return false;
-                }
-                row.is_favorite = fav;
-                true
-            },
-        );
-    });
+    crate::ui::model_patch::patch_rows_where(
+        &ui.global::<Search>().get_tracks(),
+        "Search cloud favorite",
+        |row: &mut UiTrackListRow| {
+            if row.remote_id.as_str() != key {
+                return false;
+            }
+            row.is_favorite = fav;
+            true
+        },
+    );
 }
 
 /// UI-thread teardown — mirror of `release_section_state`'s Rust-side
