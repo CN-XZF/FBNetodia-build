@@ -186,7 +186,9 @@ pub fn install_views(
     let (idx, resume_detail) = services::view_state::startup_route(
         opened_files,
         startup_page,
-        startup_view_state.map(|view| view.last_nav_index),
+        startup_view_state
+            .map(|view| view.last_nav_index)
+            .filter(|idx| (0..=services::view_state::MAX_NAV_INDEX).contains(idx)),
     );
     app.global::<Nav>().set_selected_index(idx);
     let library = app.global::<MyLibrary>();
@@ -199,6 +201,7 @@ pub fn install_views(
     // content while sign-in restoration runs, without moving focus later.
     playlists.set_category(playlists.get_local_category());
 
+    ui::nav_history::seed_positions(startup_view_state);
     ui::callbacks::wire_all(app, state);
     // The page's own three callbacks take no view handle, so they wire here
     // rather than after the five tabs.

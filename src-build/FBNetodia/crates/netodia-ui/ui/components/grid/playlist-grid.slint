@@ -43,6 +43,14 @@ export component PlaylistGrid inherits Rectangle {
     callback set-v-offset(length);
     set-v-offset(o) => { list.viewport-y = -o; }
 
+    // A category switch can reuse the mounted grid. Apply its restored offset
+    // without feeding normal wheel changes back into the scrolling animation.
+    changed scroll-offset => {
+        if (root.restored && abs(list.viewport-y + root.scroll-offset) > 1px) {
+            list.viewport-y = -root.scroll-offset;
+        }
+    }
+
     list := ListView {
         vertical-scrollbar-policy: always-off;
         horizontal-scrollbar-policy: always-off;

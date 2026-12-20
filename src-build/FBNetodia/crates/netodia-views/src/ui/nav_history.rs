@@ -18,10 +18,9 @@
 //! entry for the section landed on, and any persisted detail's async open records itself
 //! on the way in.
 
-use std::cell::RefCell;
+use netodia_app::services::view_state::{SavedLocation, ViewStateData};
 use std::collections::VecDeque;
 use std::future::Future;
-use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock};
 
@@ -42,8 +41,10 @@ use netodia_ui::{
 const HISTORY_CAP: usize = 24;
 const LIST_POSITION_CAP: usize = 48;
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct ListPosition {
+    first: String,
+    filter: String,
     offset: f32,
     focus: String,
 }
@@ -75,9 +76,9 @@ impl ListPositions {
 }
 
 /// Remember the viewport and the focused identity of recently visited track lists.
-pub(super) fn wire_list_positions(ui: &AppWindow) {
+pub(super) fn wire_list_positions(ui: &AppWindow, state: &netodia_app::state::AppState) {
+    let cloud = state.cloud.clone();
     let nav = ui.global::<Nav>();
-    let positions = Rc::new(RefCell::new(ListPositions::default()));
     let weak = ui.as_weak();
     nav.on_track_list_key(move |context| {
         let Some(ui) = weak.upgrade() else {
@@ -88,27 +89,124 @@ pub(super) fn wire_list_positions(ui: &AppWindow) {
         let detail = current_detail_id_for(&ui, section, tab);
         let source = playlist_category(&ui, section, tab);
         let path = (section == 1).then(|| ui.global::<Browse>().get_current_path());
-        format!("{section}:{tab}:{source:?}:{detail:?}:{context}:{}", path.unwrap_or_default())
-            .into()
+        let scope = if source.is_some() && !ui.global::<Playlists>().get_local() {
+            let Some(account) = cloud.status().account.filter(|a| a.id > 0) else {
+                return slint::SharedString::default();
+            };
+            format!("netease:{}", account.id)
+        } else {
+            "local".to_owned()
+        };
+        format!(
+            "list:{scope}:{section}:{tab}:{source:?}:{detail:?}:{context}:{}",
+            path.unwrap_or_default()
+        )
+        .into()
     });
 
-    let read = positions.clone();
-    nav.on_track_list_offset(move |key| {
-        read.borrow().get(key.as_str()).map_or(0.0, |position| position.offset)
+    nav.on_track_list_offset(|key, rows, pitch| {
+        use slint::Model;
+        let Some(position) = NAVIGATION.positions.lock().get(key.as_str()).cloned() else {
+            return 0.0;
+        };
+        if pitch > 0.0 && !position.first.is_empty() {
+            let index = (position.offset / pitch).floor() as usize;
+            if index < rows.row_count()
+                && rows
+                    .row_data(index)
+                    .is_some_and(|row| row.remote_id.as_str() == position.first.as_str())
+            {
+                return position.offset;
+            }
+            if let Some(index) =
+                rows.iter().position(|row| row.remote_id.as_str() == position.first.as_str())
+            {
+                return index as f32 * pitch;
+            }
+        }
+        position.offset
     });
-    let read = positions.clone();
-    nav.on_track_list_focus(move |key| {
-        read.borrow()
+    nav.on_track_list_focus(|key| {
+        NAVIGATION
+            .positions
+            .lock()
             .get(key.as_str())
-            .map_or_else(slint::SharedString::default, |position| position.focus.as_str().into())
+            .map_or_else(slint::SharedString::default, |p| p.focus.as_str().into())
     });
-    let write = positions.clone();
-    nav.on_save_track_list_offset(move |key, offset| {
-        write.borrow_mut().save(key.to_string(), |position| position.offset = offset);
+    nav.on_save_track_list_offset(|key, offset, first| {
+        NAVIGATION.positions.lock().save(key.to_string(), |p| {
+            p.offset = offset.max(0.0);
+            p.first = first.to_string();
+        });
     });
-    nav.on_save_track_list_focus(move |key, id| {
-        positions.borrow_mut().save(key.to_string(), |position| position.focus = id.to_string());
+    nav.on_save_track_list_focus(|key, id| {
+        NAVIGATION.positions.lock().save(key.to_string(), |p| p.focus = id.to_string());
     });
+}
+
+pub fn seed_positions(saved: Option<&ViewStateData>) {
+    let mut positions = nav().positions.lock();
+    positions.0.clear();
+    if let Some(view) = saved {
+        for (key, location) in &view.locations {
+            if key.starts_with("list:") || key.starts_with("grid:") {
+                positions.save(key.clone(), |p| {
+                    p.filter.clone_from(&location.filter);
+                    p.first = location.first_visible.clone().unwrap_or_default();
+                    p.focus = location.focused.clone().unwrap_or_default();
+                    p.offset = location.offset.max(0.0);
+                });
+            }
+        }
+    }
+}
+
+fn remember_grid(ui: &AppWindow) {
+    let grid = ui.global::<Playlists>();
+    let key = nav().grid_key.lock().clone();
+    let filter = grid.get_filter().to_string();
+    let offset = grid.get_scroll_offset();
+    nav().positions.lock().save(key, |p| {
+        p.filter = filter;
+        p.offset = offset;
+    });
+}
+
+/// Capture under the previous verified identity, even if logout already changed the service.
+pub(crate) fn switch_grid(ui: &AppWindow, account: Option<i64>, category: i32) {
+    let grid = ui.global::<Playlists>();
+    let key = if category == grid.get_local_category() {
+        format!("grid:local:3:{category}")
+    } else if let Some(id) = account.filter(|id| *id > 0) {
+        format!("grid:netease:{id}:3:{category}")
+    } else {
+        String::new()
+    };
+    if !key.is_empty() && *nav().grid_key.lock() == key {
+        return;
+    }
+    remember_grid(ui);
+    let saved = nav().positions.lock().get(&key).cloned().unwrap_or_default();
+    *nav().grid_key.lock() = key;
+    grid.set_filter(saved.filter.into());
+    grid.set_scroll_offset(saved.offset);
+}
+
+pub fn snapshot_positions(ui: &AppWindow, view: &mut ViewStateData) {
+    remember_grid(ui);
+    view.locations.retain(|key, _| !key.starts_with("list:") && !key.starts_with("grid:"));
+    for (key, p) in &nav().positions.lock().0 {
+        view.locations.insert(
+            key.clone(),
+            SavedLocation {
+                filter: p.filter.clone(),
+                first_visible: (!p.first.is_empty()).then(|| p.first.clone()),
+                focused: (!p.focus.is_empty()).then(|| p.focus.clone()),
+                offset: p.offset,
+                detail: None,
+            },
+        );
+    }
 }
 
 static REVISION: AtomicU64 = AtomicU64::new(0);
@@ -140,6 +238,7 @@ struct HistoryItem {
 
 #[derive(Clone)]
 struct SearchPosition {
+    local: bool,
     query: String,
     scroll_anchor: f32,
     focused_track: String,
@@ -151,6 +250,7 @@ impl SearchPosition {
     fn capture(ui: &AppWindow) -> Self {
         let g = ui.global::<Search>();
         Self {
+            local: g.get_local_source(),
             query: g.get_query().to_string(),
             scroll_anchor: g.get_scroll_anchor(),
             focused_track: g.get_focused_track().to_string(),
@@ -162,6 +262,7 @@ impl SearchPosition {
     fn restore(self, ui: &AppWindow) {
         let g = ui.global::<Search>();
         g.set_query(self.query.into());
+        g.invoke_select_local_source(self.local);
         g.set_scroll_anchor(self.scroll_anchor);
         g.set_focused_track(self.focused_track.into());
         g.set_restore_input(self.restore_input);
@@ -715,6 +816,8 @@ pub struct SectionHandles {
 #[derive(Default)]
 pub struct Navigation {
     history: Mutex<NavHistory>,
+    positions: Mutex<ListPositions>,
+    grid_key: Mutex<String>,
     handles: SectionHandles,
 }
 

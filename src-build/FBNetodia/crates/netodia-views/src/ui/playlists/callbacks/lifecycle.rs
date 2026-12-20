@@ -87,6 +87,11 @@ fn install_account_refresher(ui: &AppWindow, state: &AppState, playlists_ui: &Ar
                 if playlists.get_local() {
                     return;
                 }
+                crate::ui::nav_history::switch_grid(
+                    &ui,
+                    cloud.status().account.map(|a| a.id),
+                    playlists.get_category(),
+                );
                 playlists.set_total_count(UNFETCHED_COUNT);
                 playlists.set_cloud_loading(false);
                 playlists.set_has_more(false);
@@ -100,6 +105,8 @@ fn install_account_refresher(ui: &AppWindow, state: &AppState, playlists_ui: &Ar
                 );
                 let detail = ui.global::<PlaylistDetail>();
                 detail.set_playlist_id(-1);
+                detail.set_filter(slint::SharedString::default());
+                crate::ui::my_library::filter::sync_box(&ui);
                 detail.set_playlist(netodia_ui::PlaylistRow::default());
                 detail.set_subscription_state(0);
                 detail.set_sync_message(slint::SharedString::default());

@@ -1,3 +1,4 @@
+import { TrackListRow } from "../../models.slint";
 import { Nav } from "../../globals/nav.slint";
 
 // The route is captured once per list mount. Search owns its outer scroller separately.
@@ -5,19 +6,19 @@ export component ListBookmark {
     in property <string> view-context;
     in property <length> offset;
     in property <length> travel;
-    in property <int> row-count;
+    in property <[TrackListRow]> rows;
+    in property <length> pitch;
+    private property <int> row-count: root.rows.length;
     out property <int> restore-tick;
     out property <string> restore-id;
     callback restore(length);
 
     private property <string> key;
-    private property <length> saved-offset;
     private property <bool> restoring: true;
 
     init => {
         if (root.view-context != "" && root.view-context != "search") {
             root.key = Nav.track-list-key(root.view-context);
-            root.saved-offset = Nav.track-list-offset(root.key);
             root.restore-id = Nav.track-list-focus(root.key);
             timer.running = root.row-count > 0;
         }
@@ -28,7 +29,8 @@ export component ListBookmark {
     }
     changed offset => {
         if (!root.restoring && root.key != "" && root.row-count > 0) {
-            Nav.save-track-list-offset(root.key, root.offset);
+            Nav.save-track-list-offset(root.key, root.offset,
+                root.rows[clamp(floor(root.offset / max(1px, root.pitch)), 0, root.row-count - 1)].remote_id);
         }
     }
 
@@ -41,7 +43,7 @@ export component ListBookmark {
         interval: 1ms;
         triggered => {
             self.running = false;
-            root.restore(clamp(root.saved-offset, 0px, root.travel));
+            root.restore(clamp(Nav.track-list-offset(root.key, root.rows, root.pitch), 0px, root.travel));
             root.restoring = false;
             root.restore-tick += 1;
         }

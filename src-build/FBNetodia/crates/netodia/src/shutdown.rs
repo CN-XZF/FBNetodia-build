@@ -62,6 +62,7 @@ pub fn save_state_on_exit(app: &AppWindow, state: &AppState, runtime: &tokio::ru
     match services::view_state::read_view_state(&state.paths) {
         Ok(mut vs) => {
             ui::track_list_view::snapshot_all(app, &mut vs);
+            ui::nav_history::snapshot_positions(app, &mut vs);
             // Recently Played stopped being sortable; drop the key builds
             // before that wrote so an upgraded views.json doesn't carry
             // state nothing reads.

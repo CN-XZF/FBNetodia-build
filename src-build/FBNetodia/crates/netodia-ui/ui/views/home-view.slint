@@ -1,0 +1,124 @@
+import { Theme } from "../theme.slint";
+import { CloudAccount } from "../settings.slint";
+import { Nav, NavEnterFrom } from "../globals/nav.slint";
+import { Playlists } from "../globals/playlists.slint";
+import { MaterialIcon } from "../components/material-icon.slint";
+import { ScrollView } from "../components/touch-scroll-view.slint";
+
+component HomeRow inherits Rectangle {
+    in property <string> label;
+    in property <string> icon;
+    in property <bool> heading;
+    callback activate();
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.activate(); }
+    height: Theme.rail-row + Theme.pad-sm;
+    border-radius: Theme.rail-radius;
+    background: hit.pressed ? Theme.rail-selected : hit.has-hover || keys.has-focus
+        ? Theme.rail-hover : root.heading ? transparent : Theme.mantle;
+    HorizontalLayout {
+        padding-left: Theme.pad-md;
+        padding-right: Theme.pad-md;
+        spacing: Theme.pad-md;
+        VerticalLayout {
+            alignment: center;
+            MaterialIcon { name: root.icon; icon-color: Theme.accent; }
+        }
+        Text {
+            text: root.label;
+            color: Theme.text;
+            font-size: root.heading ? Theme.font-size-lg : Theme.font-size-md;
+            font-weight: root.heading ? 700 : 400;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        VerticalLayout {
+            alignment: center;
+            MaterialIcon { name: "chevron_right"; icon-color: Theme.subtext0; }
+        }
+    }
+    keys := FocusScope {
+        focus-on-tab-navigation: true;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.activate();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    hit := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.activate(); }
+    }
+}
+
+export component HomeView inherits Rectangle {
+    function visit(section: int) {
+        Nav.pending-enter-from = NavEnterFrom.right;
+        Nav.selected-index = section;
+        Nav.persist-selected-index(section);
+    }
+    function playlists(category: int, id: string) {
+        Playlists.category = category;
+        Playlists.category-changed(category);
+        root.visit(3);
+        if (id != "") { Playlists.open-playlist(id); }
+    }
+
+    ScrollView {
+        horizontal-scrollbar-policy: always-off;
+        VerticalLayout {
+            padding: Theme.pad-lg;
+            spacing: Theme.pad-xs;
+            alignment: start;
+            Text {
+                text: @tr("Home");
+                font-size: Theme.font-size-lg * 1.5;
+                font-weight: 700;
+                color: Theme.text;
+            }
+            if Nav.home-loading: Text { text: @tr("Loading…"); color: Theme.subtext0; }
+            if Nav.home-failed: HomeRow {
+                label: @tr("Could not load library. Retry");
+                icon: "refresh";
+                activate => { Nav.refresh-home(); }
+            }
+            HomeRow {
+                heading: true;
+                label: @tr("Recently Played");
+                icon: "history";
+                activate => { root.visit(8); }
+            }
+            for track in Nav.home-recent: HomeRow {
+                label: track.label;
+                icon: "play_arrow";
+                activate => { Nav.play-home-track(track.original); }
+            }
+            if !Nav.home-loading && Nav.home-recent.length == 0: HomeRow {
+                label: @tr("Browse local music");
+                icon: "folder";
+                activate => { root.visit(1); }
+            }
+            HomeRow {
+                heading: true;
+                label: Nav.home-playlists.length > 0 ? @tr("Frequent playlists") : @tr("Local playlists");
+                icon: "queue_music";
+                activate => { root.playlists(Playlists.local-category, ""); }
+            }
+            for item in Nav.home-playlists: HomeRow {
+                label: item.label;
+                icon: "library_music";
+                activate => { root.playlists(Playlists.local-category, item.original); }
+            }
+            if CloudAccount.logged-in: HomeRow {
+                heading: true;
+                label: @tr("Recommendations") + " · " + @tr("NetEase Music");
+                icon: "auto_awesome";
+                activate => { if (CloudAccount.logged-in) { root.playlists(2, ""); } }
+            }
+        }
+    }
+}

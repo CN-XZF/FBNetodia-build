@@ -107,7 +107,7 @@ pub(super) fn wire(ui: &AppWindow, state: &AppState) {
     // tab-changed: fires after the bar has moved `tab-idx` and the entering tab's gate has
     // re-fetched, so all the page owes is dropping the filter and remembering the pick.
     //
-    // **Both sides, and the second is the entering tab's.** Clearing the band's box leaves
+    // Outside the playlist grid, clearing the band's box leaves
     // the property Rust filters by untouched, so the tab the pick lands on comes up
     // filtered under an empty box; `filter::clear_mounted` drops that needle through the
     // same nine-way hand-off.
@@ -121,9 +121,14 @@ pub(super) fn wire(ui: &AppWindow, state: &AppState) {
         g.on_tab_changed(move |tab| {
             if let Some(ui) = weak.upgrade() {
                 let g = ui.global::<MyLibrary>();
-                g.set_filter(SharedString::default());
+                if tab == g.get_tab_playlists() {
+                    // The selected category already restored its account-scoped filter.
+                    my_library_mod::filter::sync_box(&ui);
+                } else {
+                    g.set_filter(SharedString::default());
+                    my_library_mod::filter::clear_mounted(&ui);
+                }
                 g.set_blur_search_tick(g.get_blur_search_tick() + 1);
-                my_library_mod::filter::clear_mounted(&ui);
                 crate::ui::nav_history::record_current(&ui);
             }
             persist_tab(&s, &persist, tab);

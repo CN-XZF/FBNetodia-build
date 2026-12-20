@@ -1,3 +1,4 @@
+import { TrackListRow } from "../models.slint";
 import { SettingsPage } from "settings-page.slint";
 
 // Which edge the next `ViewTransition` mount slides in from: lateral sidebar nav drops in from
@@ -6,12 +7,19 @@ import { SettingsPage } from "settings-page.slint";
 export enum NavEnterFrom { above, right, left }
 
 // Which content view the shell shows:
-//   0=search, 1=browse, 2=favorites, 3=my-library, 8=recently-played, 9=settings
+//   0=search, 1=browse, 2=favorites, 3=my-library, 8=recently-played, 9=settings, 11=home
 // **4–7 are retired** — they and Tracks are My Library's five tabs, told apart by
 // `MyLibrary.tab-idx`, and `boot::ui_setup` folds a persisted 4–7 onto 3. The gaps stay: 8 and 9
 // are preserved in `views.json` on existing installs. The top of the range is
 // `services::view_state::MAX_NAV_INDEX`, which bounds the persisted value both ways.
+export struct HomeItem { original: string, label: string }
 export global Nav {
+    in-out property <[HomeItem]> home-recent;
+    in-out property <[HomeItem]> home-playlists;
+    in-out property <bool> home-loading;
+    in-out property <bool> home-failed;
+    callback refresh-home();
+    callback play-home-track(string);
     in-out property <bool> can-back;
     in-out property <int> focused-section: -1;
     in-out property <string> focused-list;
@@ -20,9 +28,9 @@ export global Nav {
     in-out property <bool> can-forward;
     callback walk-history(bool);
     pure callback track-list-key(string) -> string;
-    pure callback track-list-offset(string) -> length;
+    pure callback track-list-offset(string, [TrackListRow], length) -> length;
     pure callback track-list-focus(string) -> string;
-    callback save-track-list-offset(string, length);
+    callback save-track-list-offset(string, length, string);
     callback save-track-list-focus(string, string);
     callback open-platform(int);
     // Rust publishes domain labels and browser access in the same provider order.

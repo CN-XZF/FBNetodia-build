@@ -83,8 +83,8 @@ impl Default for ViewStateData {
     }
 }
 
-/// The offline Browse route is available before the flagship home view is wired.
-pub const OFFLINE_START_PAGE: i32 = 1;
+/// Home uses local data even when no cloud session is available. Index 10 is retired.
+pub const OFFLINE_START_PAGE: i32 = 11;
 
 const fn default_last_nav_index() -> i32 {
     OFFLINE_START_PAGE
@@ -93,6 +93,7 @@ const fn default_last_nav_index() -> i32 {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
 pub struct SavedLocation {
+    pub offset: f32,
     pub filter: String,
     pub first_visible: Option<String>,
     pub focused: Option<String>,
@@ -138,11 +139,11 @@ pub fn startup_route(
     if opened_files {
         return (3, false);
     }
-    if let Some(preferred @ (0..=3 | 8 | 9)) = preference {
+    if let Some(preferred @ (0..=3 | 8 | 9 | OFFLINE_START_PAGE)) = preference {
         return (preferred, false);
     }
     match last {
-        Some(page @ (0..=3 | 8 | 9)) => (page, true),
+        Some(page @ (0..=3 | 8 | 9 | OFFLINE_START_PAGE)) => (page, true),
         Some(4..=7 | 10) => (3, true),
         _ => (OFFLINE_START_PAGE, false),
     }
@@ -154,7 +155,7 @@ pub fn startup_route(
 /// `boot::ui_setup::views::install_views` — and the two have to agree, a section written
 /// past the write's clamp and one dropped by the read's guard both landing the
 /// next boot somewhere else with nothing to say why.
-pub const MAX_NAV_INDEX: i32 = 9;
+pub const MAX_NAV_INDEX: i32 = OFFLINE_START_PAGE;
 
 pub fn read_view_state(paths: &Paths) -> AppResult<ViewStateData> {
     netodia_core::utils::atomic_file::load_json_or_default_sync(&paths.view_state_path)

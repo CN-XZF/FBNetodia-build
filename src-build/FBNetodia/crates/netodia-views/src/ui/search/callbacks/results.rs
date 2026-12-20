@@ -36,22 +36,7 @@ pub(super) fn wire(
     wire_open_artist(ui, state, artists_ui);
     wire_open_top_result(ui);
     wire_play_row(ui, state);
-    let playback = state.playback_ctx();
-    let runtime = state.runtime.clone();
-    g.on_play_local_result(move |original| {
-        use netodia_app::flagship::{PlaybackRequestState, start_local_track};
-        use netodia_app::platforms::{Platform, TrackKey};
-        let key = TrackKey { platform: Platform::Local, original: original.to_string() };
-        let request = start_local_track(&playback, &key);
-        runtime.spawn(async move {
-            if let PlaybackRequestState::Failed(reason) = request.await {
-                netodia_core::utils::toast::notify(
-                    netodia_core::utils::toast::ToastKind::OperationFailed,
-                    format!("{reason:?}"),
-                );
-            }
-        });
-    });
+    g.on_play_local_result(crate::ui::callbacks::local_play_handler(state));
     wire_cloud_rows(ui, state, search_ui);
     wire_queue_actions(&g, state, collect_track_ids);
     wire_row_flags(ui, state, search_ui);

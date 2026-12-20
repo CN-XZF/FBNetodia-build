@@ -18,6 +18,11 @@ pub async fn get_recently_played(db: &DbPool) -> Result<Vec<track::TrackListRow>
     queries::track::get_recently_played(db, RECENTLY_PLAYED_LIMIT).await
 }
 
+/// The home page needs only the first five rows, even in a large library.
+pub async fn home_recent(db: &DbPool) -> Result<Vec<track::TrackListRow>, AppError> {
+    queries::track::get_recently_played(db, 5).await
+}
+
 /// The most-played tracks across the whole library, for the "Most Played" tab.
 ///
 /// Uncapped: a virtualized grid has nothing to gain by truncating, and a clamp would be a ceiling

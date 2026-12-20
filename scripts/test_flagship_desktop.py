@@ -33,3 +33,36 @@ class DesktopContractTests(unittest.TestCase):
         bar = (ui / "layout/now-playing-bar.slint").read_text(encoding="utf-8")
         self.assertIn('Player.vm.track.file_path == ""', bar)
         self.assertNotIn("Search.local-source", bar)
+
+    def test_home_uses_bounded_local_ranking_and_keeps_empty_playlists(self):
+        import sqlite3
+        source = (CRATES / "netodia-store/src/database/queries/playlist.rs").read_text()
+        query = source.split("pub async fn home_playlists(", 1)[1].split('"', 2)[1]
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.executescript("""
+            CREATE TABLE playlists(id INTEGER PRIMARY KEY, name TEXT, updated_at INTEGER);
+            CREATE TABLE playlist_items(playlist_id INTEGER, track_id INTEGER);
+            CREATE TABLE tracks(id INTEGER PRIMARY KEY, play_count INTEGER);
+            INSERT INTO tracks VALUES(1, 2), (2, 7);
+            INSERT INTO playlists VALUES(1,'recent',9),(2,'popular',2),(3,'empty',4);
+            INSERT INTO playlist_items VALUES(1,1),(2,1),(2,2);
+        """)
+        self.assertEqual(db.execute(query).fetchall(), [(2, "popular"), (1, "recent"), (3, "empty")])
+        db.execute("INSERT INTO playlists VALUES(4,'older',1),(5,'newer',5)")
+        self.assertEqual([row[0] for row in db.execute(query)], [2, 1, 5, 3])
+
+    def test_home_route_and_startup_controls(self):
+        ui = CRATES / "netodia-ui/ui"
+        window = (ui / "app-window.slint").read_text()
+        self.assertIn("if Nav.selected-index == 11: ViewTransition", window)
+        self.assertIn("&& Nav.selected-index != 11", window)
+        home = (ui / "views/home-view.slint").read_text()
+        self.assertIn("if CloudAccount.logged-in:", home)
+        self.assertIn("Nav.play-home-track(track.original)", home)
+        self.assertIn("Nav.persist-selected-index(section)", home)
+        playback = (CRATES / "netodia-views/src/ui/settings/playback_settings.rs").read_text()
+        for field in ["startup_page", "resume_playback_on_startup"]:
+            self.assertIn(f"s.{field} =", playback)
+        settings = (CRATES / "netodia-app/src/services/settings/data.rs").read_text()
+        self.assertIn("resume_playback_on_startup: false", settings)

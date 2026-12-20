@@ -3102,3 +3102,30 @@ msgstr ""
 
 msgid "NetEase account changed. Search again."
 msgstr ""
+
+msgid "Home"
+msgstr ""
+
+msgid "Could not load library. Retry"
+msgstr ""
+
+msgid "Browse local music"
+msgstr ""
+
+msgid "Frequent playlists"
+msgstr ""
+
+msgid "Startup page"
+msgstr ""
+
+msgid "Opening a file takes priority over this page."
+msgstr ""
+
+msgid "Resume playback on startup"
+msgstr ""
+
+msgid "Leave off to restore your position paused."
+msgstr ""
+
+msgid "Last page"
+msgstr ""

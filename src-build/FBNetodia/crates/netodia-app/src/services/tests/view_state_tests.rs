@@ -118,6 +118,10 @@ fn the_top_of_the_range_survives_a_views_json_round_trip() -> Result<(), AppErro
 
 #[test]
 fn startup_route_prioritizes_opened_files_then_preferences_then_history() {
+    assert_eq!(startup_route(false, None, None), (11, false));
+    assert_eq!(startup_route(false, Some(11), Some(3)), (11, false));
+    assert_eq!(startup_route(false, None, Some(11)), (11, true));
+    assert_eq!(startup_route(false, None, Some(10)), (3, true));
     assert_eq!(startup_route(true, Some(8), Some(9)), (3, false));
     assert_eq!(startup_route(false, Some(8), Some(9)), (8, false));
     assert_eq!(startup_route(false, Some(42), Some(9)), (9, true));

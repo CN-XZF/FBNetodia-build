@@ -3082,3 +3082,30 @@ msgstr "搜索本地音乐"
 
 msgid "NetEase account changed. Search again."
 msgstr "网易云账号已变更，请重新搜索。"
+
+msgid "Home"
+msgstr "首页"
+
+msgid "Could not load library. Retry"
+msgstr "读取曲库失败，点击重试"
+
+msgid "Browse local music"
+msgstr "浏览本地音乐"
+
+msgid "Frequent playlists"
+msgstr "常用歌单"
+
+msgid "Startup page"
+msgstr "启动页"
+
+msgid "Opening a file takes priority over this page."
+msgstr "直接打开文件时优先显示文件。"
+
+msgid "Resume playback on startup"
+msgstr "启动时自动续播"
+
+msgid "Leave off to restore your position paused."
+msgstr "关闭时恢复播放位置并保持暂停。"
+
+msgid "Last page"
+msgstr "上次页面"
