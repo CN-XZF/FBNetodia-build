@@ -38,13 +38,18 @@ pub async fn kick_search(
     query: String,
     my_token: u64,
     cancellation: tokio_util::sync::CancellationToken,
+    local: bool,
 ) -> AppResult<()> {
     let trimmed = query.trim().to_owned();
     if search_ui.fetch_token.load(Ordering::Acquire) != my_token {
         return Ok(());
     }
-    let account_task = state.cloud.account_tasks_token();
-    let account = state.cloud.status().generation;
+    let account_task = if local {
+        tokio_util::sync::CancellationToken::new()
+    } else {
+        state.cloud.account_tasks_token()
+    };
+    let account = if local { u64::MAX } else { state.cloud.status().generation };
     let fetched = tokio::select! {
         biased;
         () = cancellation.cancelled() => {
@@ -56,12 +61,25 @@ pub async fn kick_search(
             log::debug!(target: "flagship_perf", "FBPERF search_cancelled");
             Err(netodia_core::error::AppError::network_msg("网易云账号已变更，请重试搜索"))
         },
-        result = tokio::time::timeout(
-            Duration::from_secs(12),
-            state.cloud.search(&trimmed, SearchKind::Songs, 0),
-        ) => result.unwrap_or_else(|_| Err(netodia_core::error::AppError::network_msg("搜索超时"))),
+        result = async {
+            if local {
+                return library::search::search_all(&state.db, trimmed.clone()).await;
+            }
+            let cloud = tokio::time::timeout(
+                Duration::from_secs(12),
+                state.cloud.search(&trimmed, SearchKind::Songs, 0),
+            )
+            .await
+            .map_err(|_| netodia_core::error::AppError::network_msg("搜索超时"))??;
+            Ok(SearchResults {
+                tracks: cloud.songs.into_iter().map(|song| cloud_song_row(song, state)).collect(),
+                albums: Vec::new(),
+                artists: Vec::new(),
+                genres: Vec::new(),
+            })
+        } => result,
     };
-    let cloud_results = match fetched {
+    let results = match fetched {
         Ok(results) => results,
         Err(error) => {
             if search_ui.fetch_token.load(Ordering::Relaxed) == my_token {
@@ -72,6 +90,7 @@ pub async fn kick_search(
                         && ui.global::<netodia_ui::Nav>().get_selected_index() == 0
                         && search.get_query().trim() == trimmed
                     {
+                        search.set_account_changed(account_task.is_cancelled());
                         search.set_loading(false);
                         search.set_failed(true);
                         search.set_results_ready(true);
@@ -81,20 +100,11 @@ pub async fn kick_search(
             return Err(error);
         }
     };
-    let results = SearchResults {
-        tracks: cloud_results.songs.into_iter().map(|song| cloud_song_row(song, state)).collect(),
-        albums: Vec::new(),
-        artists: Vec::new(),
-        genres: Vec::new(),
-    };
-
     if search_ui.fetch_token.load(Ordering::Acquire) != my_token {
         return Ok(());
     }
     prewarm_result_covers(search_ui, &results).await;
-    if search_ui.fetch_token.load(Ordering::Acquire) != my_token
-        || state.cloud.status().generation != account
-    {
+    if search_ui.fetch_token.load(Ordering::Acquire) != my_token {
         return Ok(());
     }
 

@@ -3091,3 +3091,15 @@ msgstr "Μη διαθέσιμο αρχείο"
 #: ui/views/settings/pages/services-page.slint
 msgid "Website only. No in-app sign-in or sync."
 msgstr "Μόνο ιστότοπος. Χωρίς σύνδεση ή συγχρονισμό στην εφαρμογή."
+
+msgid "Local music"
+msgstr ""
+
+msgid "Playlists"
+msgstr ""
+
+msgid "Search local music"
+msgstr ""
+
+msgid "NetEase account changed. Search again."
+msgstr ""

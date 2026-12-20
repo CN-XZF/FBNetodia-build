@@ -260,6 +260,15 @@ export component Sidebar inherits Rectangle {
                 SidebarItem { index: 3; library-tab: MyLibrary.tab-artists; label: @tr("Artists"); icon: "person"; }
                 SidebarItem { index: 1; label: @tr("Browse"); icon: "folder"; }
                 Divider {}
+                if !Nav.rail-compact: Text {
+                    text: @tr("Playlists");
+                    height: 28px;
+                    color: Theme.subtext0;
+                    font-size: Theme.font-size-sm;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
                 SidebarItem { index: 3; library-tab: MyLibrary.tab-playlists; category: Playlists.local-category; label: @tr("Local playlists"); icon: "queue_music"; }
                 SidebarItem { index: 3; library-tab: MyLibrary.tab-playlists; category: 0; label: @tr("NetEase Music"); icon: "library_music"; }
             }

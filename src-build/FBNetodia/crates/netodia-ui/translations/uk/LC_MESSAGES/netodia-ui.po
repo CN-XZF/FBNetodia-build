@@ -3106,3 +3106,15 @@ msgstr "Файл недоступний"
 #: ui/views/settings/pages/services-page.slint
 msgid "Website only. No in-app sign-in or sync."
 msgstr "Лише вебсайт. Вхід і синхронізація в застосунку недоступні."
+
+msgid "Local music"
+msgstr ""
+
+msgid "Playlists"
+msgstr ""
+
+msgid "Search local music"
+msgstr ""
+
+msgid "NetEase account changed. Search again."
+msgstr ""

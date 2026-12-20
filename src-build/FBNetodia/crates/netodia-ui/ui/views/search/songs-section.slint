@@ -19,7 +19,7 @@ export component SongsSection inherits VerticalLayout {
         VerticalLayout {
             alignment: center;
             Text {
-                text: @tr("Songs");
+                text: @tr("Songs") + " · " + (Search.local-source ? @tr("Local music") : @tr("NetEase Music"));
                 color: Theme.text;
                 font-size: Theme.font-size-md;
                 font-weight: 700;
@@ -67,15 +67,21 @@ export component SongsSection inherits VerticalLayout {
 
         sort-field: Search.sort-field;
         sort-dir:   Search.sort-dir;
-        playing-track-id: Player.vm.track.id;
+        playing-track-id: Player.vm.track.file_path != "" ? Player.vm.track.id : 0;
         playing-remote-id: Player.vm.track.file_path == "" ? Player.vm.track.remote_id : "";
-        cloud-rows: true;
+        cloud-rows: !Search.local-source;
         cloud-favorite-clickable: true;
         view-context: "search";
         view-selected-ids: Search.selected-ids;
 
         request-sort(f)        => { Search.request-sort(f); }
-        play-row(id, idx)      => { Search.play-row(id, idx); }
+        play-row(id, idx) => {
+            if (Search.local-source && idx >= 0 && idx < Search.tracks.length) {
+                Search.play-local-result(Search.tracks[idx].remote_id);
+            } else {
+                Search.play-row(id, idx);
+            }
+        }
         play-cloud-row(id, idx) => { Search.play-cloud-row(id, idx); }
         toggle-cloud-favorite(id, liked) => { Search.toggle-cloud-favorite(id, liked); }
         play-next(ids)         => { Search.play-next(ids); }

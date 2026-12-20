@@ -12,6 +12,10 @@ export global Search {
     in-out property <string> focused-track;
     in-out property <bool> restore-input: true;
     in-out property <bool> failed;
+    in-out property <bool> account-changed;
+    in-out property <bool> local-source;
+    callback select-local-source(bool);
+    callback play-local-result(string);
     // Each keystroke bumps `pending`; a Timer in the view fires `commit-search` once it diverges
     // from `applied` — the throttle shape the other filters use.
     in-out property <string> query;

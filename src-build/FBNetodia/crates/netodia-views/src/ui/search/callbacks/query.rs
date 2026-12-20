@@ -16,6 +16,20 @@ pub(super) fn wire(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) 
     let g = ui.global::<Search>();
     let weak = ui.as_weak();
 
+    {
+        let weak = weak.clone();
+        g.on_select_local_source(move |local| {
+            let Some(ui) = weak.upgrade() else { return };
+            let search = ui.global::<Search>();
+            if local != search.get_local_source() {
+                search.set_local_source(local);
+                let query = search.get_query();
+                search.invoke_query_changed(query.clone());
+                search.invoke_commit_search(query);
+            }
+        });
+    }
+
     // A keystroke invalidates in-flight requests before the debounce can commit the new text.
     // Clear the rendered rows and selection on the same tick.
     {
@@ -24,6 +38,8 @@ pub(super) fn wire(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) 
         g.on_query_changed(move |text| {
             su.history_token.fetch_add(1, Ordering::Relaxed);
             su.replace_fetch();
+            su.state().last_query.lock().clear();
+            su.state().last_results.lock().take();
             if let Some(ui) = weak.upgrade() {
                 let g = ui.global::<Search>();
                 g.set_show_all_tracks(false);
@@ -71,13 +87,15 @@ pub(super) fn wire(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) 
                 apply::clear_results_on_ui(&ui);
                 return;
             }
+            let local = g.get_local_source();
+            g.set_account_changed(false);
             g.set_failed(false);
             g.set_results_ready(false);
             g.set_loading(true);
             spawn_logged!(
                 s,
                 "search::commit",
-                fetch::kick_search(&s, &su, &weak, q, request, cancellation)
+                fetch::kick_search(&s, &su, &weak, q, request, cancellation, local)
             );
         });
     }

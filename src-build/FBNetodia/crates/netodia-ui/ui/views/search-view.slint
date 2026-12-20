@@ -84,11 +84,27 @@ export component SearchView inherits Rectangle {
                 padding-bottom: Theme.pad-lg;
                 spacing: Theme.pad-lg;
 
+                HorizontalLayout {
+                    alignment: start;
+                    ActionPill {
+                        PillButton {
+                            text: @tr("Local music");
+                            active: Search.local-source;
+                            clicked => { Search.select-local-source(true); }
+                        }
+                        PillButton {
+                            text: @tr("NetEase Music");
+                            active: !Search.local-source;
+                            clicked => { Search.select-local-source(false); }
+                        }
+                    }
+                }
+
                 // The chips wrap against the column's content width, which the layout fixes
                 // independently of them, so handing it over is a derivation rather than a
                 // cycle — and a plain binding, so the strip owes no width mirror.
                 if Search.query == "" && Search.recent-rows.length == 0: Text {
-                    text: @tr("Search NetEase Music");
+                    text: Search.local-source ? @tr("Local music") : @tr("Search NetEase Music");
                     color: Theme.subtext0;
                     font-size: Theme.font-size-lg;
                     horizontal-alignment: center;
@@ -113,7 +129,9 @@ export component SearchView inherits Rectangle {
                 if Search.failed && !Search.loading && Search.query != "": VerticalLayout {
                     spacing: Theme.pad-md;
                     Text {
-                        text: @tr("Search unavailable. Check your connection and try again.");
+                        text: Search.account-changed
+                            ? @tr("NetEase account changed. Search again.")
+                            : @tr("Search unavailable. Check your connection and try again.");
                         color: Theme.text;
                         horizontal-alignment: center;
                         wrap: word-wrap;

@@ -3088,3 +3088,15 @@ msgstr "Fichier inaccessible"
 #: ui/views/settings/pages/services-page.slint
 msgid "Website only. No in-app sign-in or sync."
 msgstr "Site web uniquement. Connexion et synchronisation indisponibles dans l’application."
+
+msgid "Local music"
+msgstr ""
+
+msgid "Playlists"
+msgstr ""
+
+msgid "Search local music"
+msgstr ""
+
+msgid "NetEase account changed. Search again."
+msgstr ""

@@ -3090,3 +3090,15 @@ msgstr "A fájl nem érhető el"
 #: ui/views/settings/pages/services-page.slint
 msgid "Website only. No in-app sign-in or sync."
 msgstr "Csak weboldal. Nincs alkalmazáson belüli bejelentkezés vagy szinkronizálás."
+
+msgid "Local music"
+msgstr ""
+
+msgid "Playlists"
+msgstr ""
+
+msgid "Search local music"
+msgstr ""
+
+msgid "NetEase account changed. Search again."
+msgstr ""

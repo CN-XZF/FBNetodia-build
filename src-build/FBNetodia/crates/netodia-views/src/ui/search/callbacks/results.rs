@@ -36,6 +36,22 @@ pub(super) fn wire(
     wire_open_artist(ui, state, artists_ui);
     wire_open_top_result(ui);
     wire_play_row(ui, state);
+    let playback = state.playback_ctx();
+    let runtime = state.runtime.clone();
+    g.on_play_local_result(move |original| {
+        use netodia_app::flagship::{PlaybackRequestState, start_local_track};
+        use netodia_app::platforms::{Platform, TrackKey};
+        let key = TrackKey { platform: Platform::Local, original: original.to_string() };
+        let request = start_local_track(&playback, &key);
+        runtime.spawn(async move {
+            if let PlaybackRequestState::Failed(reason) = request.await {
+                netodia_core::utils::toast::notify(
+                    netodia_core::utils::toast::ToastKind::OperationFailed,
+                    format!("{reason:?}"),
+                );
+            }
+        });
+    });
     wire_cloud_rows(ui, state, search_ui);
     wire_queue_actions(&g, state, collect_track_ids);
     wire_row_flags(ui, state, search_ui);
@@ -118,7 +134,15 @@ fn wire_play_row(ui: &AppWindow, state: &AppState) {
 fn wire_cloud_rows(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) {
     let s = state.clone();
     let su = search_ui.clone();
+    let weak = ui.as_weak();
     ui.global::<Search>().on_play_cloud_row(move |remote_id, _index| {
+        let Some(ui) = weak.upgrade() else { return };
+        if ui.global::<Search>().get_local_source()
+            || su.result_account.load(std::sync::atomic::Ordering::Acquire)
+                != s.cloud.status().generation
+        {
+            return;
+        }
         let Some(song_id) = crate::ui::util::parse_cloud_id(remote_id.as_str()) else {
             return;
         };
@@ -156,6 +180,13 @@ fn wire_cloud_rows(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) 
     let su = search_ui.clone();
     let weak = ui.as_weak();
     ui.global::<Search>().on_toggle_cloud_favorite(move |remote_id, liked| {
+        let Some(ui) = weak.upgrade() else { return };
+        if ui.global::<Search>().get_local_source()
+            || su.result_account.load(std::sync::atomic::Ordering::Acquire)
+                != s.cloud.status().generation
+        {
+            return;
+        }
         let Some(song_id) = crate::ui::util::parse_cloud_id(remote_id.as_str()) else {
             return;
         };
@@ -180,7 +211,9 @@ fn wire_cloud_rows(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) 
             if s.cloud.status().generation != generation {
                 return;
             }
-            su.flip_favorite(song_id, liked);
+            if su.result_account.load(std::sync::atomic::Ordering::Acquire) == generation {
+                su.flip_favorite(song_id, liked);
+            }
             apply::apply_cloud_row_favorite(&weak, song_id, liked);
         });
     });
