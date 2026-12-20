@@ -78,8 +78,6 @@ export component SongsSection inherits VerticalLayout {
         play-row(id, idx) => {
             if (Search.local-source && idx >= 0 && idx < Search.tracks.length) {
                 Search.play-local-result(Search.tracks[idx].remote_id);
-            } else {
-                Search.play-row(id, idx);
             }
         }
         play-cloud-row(id, idx) => { Search.play-cloud-row(id, idx); }

@@ -271,6 +271,10 @@ pub fn to_slint_player_vm(vm: &PlayerViewModelLight, cover_thumbs: &CoverThumbs)
     PlayerVm {
         has_track: vm.current_track.is_some(),
         cloud_stream_label: vm.cloud_stream_label.into(),
+        next_title: vm
+            .upcoming_track
+            .as_ref()
+            .map_or_else(SharedString::default, |next| next.title.as_str().into()),
         track,
         status: SharedString::from(vm.status),
         is_playing: vm.status == "playing",

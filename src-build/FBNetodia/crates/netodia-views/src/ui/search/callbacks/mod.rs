@@ -16,6 +16,7 @@
 //! back here.
 
 mod covers;
+mod groups;
 mod lifecycle;
 mod query;
 mod recent;
@@ -63,10 +64,12 @@ pub(super) fn wire(
     hydrate_recent_on_install(state, search_ui, &weak);
 
     covers::wire(ui, search_ui);
-    query::wire(ui, state, search_ui);
+    let groups = groups::Groups::new(ui, state, search_ui);
+    groups.wire(ui);
+    query::wire(ui, search_ui, &groups);
     recent::wire(ui, state, search_ui);
     results::wire(ui, state, search_ui, albums_ui, artists_ui);
-    lifecycle::wire(ui, state, search_ui);
+    lifecycle::wire(ui, state, search_ui, &groups);
 }
 
 /// Read the persisted sort from settings and seed both the Rust cache

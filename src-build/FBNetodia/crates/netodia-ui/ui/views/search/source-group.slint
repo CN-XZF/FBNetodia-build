@@ -1,0 +1,104 @@
+import { SourceSearchGroup, SourceSearchTrack, Search } from "../../globals/search.slint";
+import { Player } from "../../globals/player.slint";
+import { Theme } from "../../theme.slint";
+import { ActionPill, PillButton } from "../../components/action-pill.slint";
+
+component SearchSongRow inherits Rectangle {
+    in property <SourceSearchTrack> song;
+    in property <int> source;
+    private property <string> focus-id: "" + root.source + ":" + root.song.id;
+    private property <bool> current: Player.vm.has_track && Player.vm.track.remote_id == root.song.id
+        && (Player.vm.track.file_path != "") == (root.source == 1);
+    height: Theme.rail-row + Theme.pad-sm;
+    border-radius: Theme.rail-radius;
+    background: touch.has-hover || keys.has-focus ? Theme.rail-hover : Theme.mantle;
+    accessible-role: button;
+    accessible-label: root.song.title + " " + root.song.artist;
+    accessible-action-default => { root.play(); }
+
+    function play() {
+        Search.restore-input = false;
+        Search.blur-search-tick += 1;
+        Search.play-source-result(root.source, root.song.id);
+    }
+    private property <int> restore-tick: Search.restore-tick;
+    changed restore-tick => {
+        if (Search.focused-track == root.focus-id) { keys.focus(); }
+    }
+    VerticalLayout {
+        padding-left: Theme.pad-md;
+        padding-right: Theme.pad-md;
+        alignment: center;
+        Text {
+            text: root.song.title;
+            overflow: elide;
+            color: root.current ? Theme.accent : Theme.text;
+            font-size: Theme.font-size-md;
+        }
+        if root.song.artist != "": Text {
+            text: root.song.artist;
+            overflow: elide;
+            color: Theme.subtext0;
+            font-size: Theme.font-size-sm;
+        }
+    }
+    keys := FocusScope {
+        focus-on-tab-navigation: true;
+        focus-gained(_) => {
+            Search.focused-track = root.focus-id;
+            Search.restore-input = false;
+        }
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.play();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { keys.focus(); root.play(); }
+    }
+}
+
+export component SourceGroup inherits VerticalLayout {
+    in property <SourceSearchGroup> group;
+    spacing: Theme.pad-sm;
+    Text {
+        text: root.group.source == 1 ? @tr("Local music") : @tr("NetEase Music");
+        color: Theme.text;
+        font-size: Theme.font-size-lg;
+        font-weight: 600;
+    }
+    if root.group.status != 2: Text {
+        text: root.group.status == 0 ? @tr("Searching…")
+            : root.group.status == 1 ? @tr("No songs found")
+            : root.group.status == 3 ? @tr("NetEase Music is available in its own search tab.")
+            : root.group.status == 4 ? @tr("NetEase account changed. Search again.")
+            : @tr("Search unavailable. Check your connection and try again.");
+        color: Theme.subtext0;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        alignment: start;
+        ActionPill {
+            if root.group.can_play: PillButton {
+                text: @tr("Play this group");
+                clicked => { Search.play-source-group(root.group.source); }
+            }
+            if !root.group.pending && root.group.status >= 4: PillButton {
+                text: @tr("Retry");
+                clicked => { Search.request-source-page(root.group.source); }
+            }
+            if !root.group.pending && root.group.can_page && root.group.status == 2: PillButton {
+                text: @tr("Load more");
+                clicked => { Search.request-source-page(root.group.source); }
+            }
+        }
+    }
+    for item in root.group.tracks: SearchSongRow {
+        song: item;
+        source: root.group.source;
+    }
+}

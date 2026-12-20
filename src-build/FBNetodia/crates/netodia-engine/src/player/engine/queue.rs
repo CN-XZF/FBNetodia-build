@@ -75,7 +75,7 @@ impl QueueState {
     }
 
     /// Resolve an index in `play_order` to the actual track.
-    fn track_at(&self, play_index: usize) -> Option<&Arc<TrackSummary>> {
+    pub(super) fn track_at(&self, play_index: usize) -> Option<&Arc<TrackSummary>> {
         self.play_order.get(play_index).and_then(|&ti| self.tracks.get(ti))
     }
 
@@ -287,6 +287,19 @@ impl QueueState {
         }
         // Off with None or Some(0): no change.
         self.get_current()
+    }
+
+    pub(super) fn peek_skip_next(&self) -> Option<&Arc<TrackSummary>> {
+        let len = self.len();
+        if len == 0 {
+            return None;
+        }
+        let next = self.current_index.map_or(0, |index| index + 1);
+        if self.repeat_mode == RepeatMode::Off {
+            self.track_at(next)
+        } else {
+            self.track_at(next % len)
+        }
     }
 
     pub fn peek_next(&self) -> Option<&Arc<TrackSummary>> {

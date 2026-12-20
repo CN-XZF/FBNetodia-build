@@ -132,6 +132,10 @@ async fn finishing_a_temporary_track_consumes_exactly_one_regular_successor() ->
     assert_eq!(local_queue_snapshot(&fx.ctx), playlist);
     assert!(playback_snapshot(&fx.ctx).return_point.is_some());
     let mut player = lock_state(&fx.ctx.player_state);
+    assert_eq!(
+        player.to_view_model_light().upcoming_track.as_ref().map(|track| track.id),
+        Some(*second)
+    );
     drop(player.build_end_of_stream_actions());
     assert_eq!(player.current_track().map(|track| track.id), Some(*second));
     assert!(player.temporary.is_none());

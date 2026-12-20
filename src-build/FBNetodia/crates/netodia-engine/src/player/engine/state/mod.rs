@@ -84,6 +84,26 @@ pub struct TemporaryPlayback {
     pub origin_position_ms: u64,
 }
 
+impl TemporaryPlayback {
+    fn anchored_to(&self, queue: &QueueState) -> bool {
+        self.anchor
+            .as_ref()
+            .zip(queue.get_current())
+            .is_some_and(|(anchor, current)| Arc::ptr_eq(anchor, current))
+    }
+
+    fn successor_index(&self, queue: &QueueState) -> Option<usize> {
+        if self.successors.is_empty() {
+            return None;
+        }
+        let candidates: std::collections::HashSet<_> =
+            self.successors.iter().map(Arc::as_ptr).collect();
+        queue.play_order.iter().position(|index| {
+            queue.tracks.get(*index).is_some_and(|track| candidates.contains(&Arc::as_ptr(track)))
+        })
+    }
+}
+
 impl Default for PlayerState {
     fn default() -> Self {
         Self {

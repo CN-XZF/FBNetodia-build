@@ -3145,3 +3145,27 @@ msgstr ""
 
 msgid "Last page"
 msgstr ""
+
+msgid "All"
+msgstr ""
+
+msgid "Continue local queue"
+msgstr ""
+
+msgid "Continue NetEase queue"
+msgstr ""
+
+msgid "Playing from {}"
+msgstr ""
+
+msgid "Next: {}"
+msgstr ""
+
+msgid "No songs found"
+msgstr ""
+
+msgid "NetEase Music is available in its own search tab."
+msgstr ""
+
+msgid "Play this group"
+msgstr ""

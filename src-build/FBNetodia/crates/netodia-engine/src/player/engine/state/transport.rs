@@ -216,23 +216,12 @@ impl PlayerState {
     fn finish_temporary(&mut self, advance: bool, was_paused: bool) -> Vec<PlayerAction> {
         self.cloud_stream = None;
         if let Some(temporary) = self.temporary.take() {
-            let anchored = temporary
-                .anchor
-                .as_ref()
-                .zip(self.queue.get_current())
-                .is_some_and(|(anchor, current)| Arc::ptr_eq(anchor, current));
+            let anchored = temporary.anchored_to(&self.queue);
             let (track, position) = match (anchored, advance) {
                 (true, true) => (self.queue.advance_skip().cloned(), None),
                 (true, false) => (temporary.anchor, Some(temporary.origin_position_ms)),
                 (false, true) => {
-                    let candidates: std::collections::HashSet<_> =
-                        temporary.successors.iter().map(Arc::as_ptr).collect();
-                    let index = self.queue.play_order.iter().position(|i| {
-                        self.queue
-                            .tracks
-                            .get(*i)
-                            .is_some_and(|track| candidates.contains(&Arc::as_ptr(track)))
-                    });
+                    let index = temporary.successor_index(&self.queue);
                     (index.and_then(|index| self.queue.skip_to_index(index)).cloned(), None)
                 }
                 (false, false) => (None, None),

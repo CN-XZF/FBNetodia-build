@@ -46,6 +46,7 @@ pub fn test_view_model(
 ) -> PlayerViewModelLight {
     PlayerViewModelLight {
         cloud_stream_label: "",
+        upcoming_track: None,
         status: "playing",
         current_track,
         position_ms: 0,

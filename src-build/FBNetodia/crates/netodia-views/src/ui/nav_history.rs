@@ -238,7 +238,7 @@ struct HistoryItem {
 
 #[derive(Clone)]
 struct SearchPosition {
-    local: bool,
+    filter: i32,
     query: String,
     scroll_anchor: f32,
     focused_track: String,
@@ -250,7 +250,7 @@ impl SearchPosition {
     fn capture(ui: &AppWindow) -> Self {
         let g = ui.global::<Search>();
         Self {
-            local: g.get_local_source(),
+            filter: g.get_source_filter(),
             query: g.get_query().to_string(),
             scroll_anchor: g.get_scroll_anchor(),
             focused_track: g.get_focused_track().to_string(),
@@ -262,7 +262,8 @@ impl SearchPosition {
     fn restore(self, ui: &AppWindow) {
         let g = ui.global::<Search>();
         g.set_query(self.query.into());
-        g.invoke_select_local_source(self.local);
+        g.set_source_filter(self.filter);
+        g.set_local_source(self.filter == 1);
         g.set_scroll_anchor(self.scroll_anchor);
         g.set_focused_track(self.focused_track.into());
         g.set_restore_input(self.restore_input);

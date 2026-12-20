@@ -3109,3 +3109,27 @@ msgstr "关闭时恢复播放位置并保持暂停。"
 
 msgid "Last page"
 msgstr "上次页面"
+
+msgid "All"
+msgstr "全部"
+
+msgid "Continue local queue"
+msgstr "继续本地队列"
+
+msgid "Continue NetEase queue"
+msgstr "继续网易云队列"
+
+msgid "Playing from {}"
+msgstr "播放来源 · {}"
+
+msgid "Next: {}"
+msgstr "下一首 · {}"
+
+msgid "No songs found"
+msgstr "未找到歌曲"
+
+msgid "NetEase Music is available in its own search tab."
+msgstr "请切换到网易云音乐筛选进行单独搜索。"
+
+msgid "Play this group"
+msgstr "播放本组"

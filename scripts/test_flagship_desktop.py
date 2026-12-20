@@ -66,3 +66,17 @@ class DesktopContractTests(unittest.TestCase):
             self.assertIn(f"s.{field} =", playback)
         settings = (CRATES / "netodia-app/src/services/settings/data.rs").read_text()
         self.assertIn("resume_playback_on_startup: false", settings)
+
+    def test_source_group_buttons_use_typed_queue_operations(self):
+        ui = CRATES / "netodia-ui/ui"
+        view = (ui / "views/search-view.slint").read_text()
+        for index in range(3):
+            self.assertIn(f"Search.select-source({index})", view)
+        group = (ui / "views/search/source-group.slint").read_text()
+        self.assertIn("Search.play-source-group(root.group.source)", group)
+        self.assertIn("Search.request-source-page(root.group.source)", group)
+        callbacks = (CRATES / "netodia-views/src/ui/search/callbacks/groups.rs").read_text()
+        for command in ["play_once", "play_search_group", "continue_source"]:
+            self.assertIn(f"flagship::{command}(", callbacks)
+        self.assertIn("result.belongs_to(&active.request, &live)", callbacks)
+        self.assertIn("Player.vm.next_title", view)
