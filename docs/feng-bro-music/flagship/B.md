@@ -73,3 +73,9 @@ Windows 待测官网跳转及浏览器登录后账号隔离、应用切号后的
 GPT-6.3 Astra · Medium。父提交 71c46cb267480a79f54962e1d69996b314957b86，契约 v1。app-window 和 now-playing-view 使用可反向的 320/230 ms 展开与收起，沿用 motion.rs 的负载分级、封面取色和歌词听感时钟。轻量模式使用 120 ms 淡变，关闭频谱和队列位移。隐藏窗口立即停止频谱计时。up_next.rs 检查可见条目引用和队列长度，防止同号切源与重复条目留下旧行或旧点击索引。保留 ListView 虚拟化。
 
 界面脚本、Rust 语法检查和 30 项 Python 测试通过。新增 Rust 回归用例待运行。两种模式的步骤和 Windows 待测指标见 [性能表](performance-06.md)。可在桌面分支 revert 本次提交。阶段 07 沿用当前配置，集成 A 与 B。
+
+## 阶段 07 · 桌面联调
+
+阶段 06 提交 e392e4dc6d3878cafec39b8e76a2907090230ec4 与 A 的 14266c8 合入 codex/flagship-integration，合并提交 e7ae31b8f3c8a4d17a3f780d159e652279d974df。联合修复 f90dbf197f4a236ff8686dcc800cc8832870eb1a 位于集成分支。后续 Windows 验收以集成分支为准。
+
+更新 README、便携说明、契约说明以及 [集成复测矩阵](integration-07.md)。31 项 Python 测试及界面静态检查通过。Windows 截图、键盘、媒体键、实际播放和性能数据待采集。回退顺序与前置条件见矩阵。

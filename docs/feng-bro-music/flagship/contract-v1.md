@@ -19,7 +19,7 @@
 
 - `StartLocal` 调用 `start_local_track(&state.playback_ctx(), &track)`。Rust 事件回调先调用，再启动返回的 future，保证在异步查库前预订播放请求。只接受合法的本地键。单曲成功准备后替换为一首歌的队列，并发布到现有播放器。缺曲、无法解码或请求失效时保留原队列。
 - `Resume`、`Pause`、`Previous`、`Next`、`Seek` 继续走现有底栏传输入口。对网易云恢复与拖动保留现有回调里的专用处理。
-- `library::search::search_group(&state, &request, &source, next_page, &cancellation)` 单独查询一个来源。「全部」只加入允许 AggregateSearch 的来源，当前只有本地。网易云可单独搜索，暂不参与联合查询。保留完整 sources，禁止把联合请求拆成单来源绕过检查。各组检查 `belongs_to` 后回填。一次查询的各组共用取消令牌，换词、换筛选、离开页面时取消。在请求生命周期结束后丢弃 `SearchFailure::Cancelled`，无需提示重试。网易云组超时 12 秒。单组重试沿用当前查询，分页令牌只回传给生成它的组。
+- `library::search::search_group(&state, &request, &source, next_page, &cancellation)` 返回分组状态及可选的单来源详情行。「全部」保留完整来源范围，服务仅对允许 AggregateSearch 的来源发起查询，当前只有本地。网易云可单独搜索，暂不参与联合查询。保留完整 sources，禁止把联合请求拆成单来源绕过检查。各组检查 `belongs_to` 后回填。一次查询的各组共用取消令牌，换词、换筛选、离开页面时取消。在请求生命周期结束后丢弃 `SearchFailure::Cancelled`，无需提示重试。网易云组超时 12 秒。单组重试沿用当前查询，分页令牌只回传给生成它的组。
 - `PlayOnce` 调用 `play_once`，点播结束或按下一首推进原队列一次。准备失败保留原曲，再次点播沿用原返回点。若原条目已移除且无法确认后继，会停止。恢复时先载入原队列，再载入可确认的临时曲目。涉及网易云的临时资料按账号保存，验证该账号后才恢复。
 - `PlayGroup` 调用 `play_search_group`，播放已加载的该组结果，并保留其它来源的上次队列。B 调用时传入当前请求和该组快照；若已加载多页，传入合并后的可见结果。
 - `ContinueSource` 调用 `continue_source`，从备份在该来源和账号下的队列继续。来路和去路的准备与提交均由 A 处理。已有暂停、拖动、取消云加载等走原有底栏入口，通用 `Cancel` 的请求映射仍待 B 与 A 对接。
