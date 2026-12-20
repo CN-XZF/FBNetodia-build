@@ -116,6 +116,9 @@ pub fn startup_source(paths: &Paths) -> ResumeSource {
 fn valid(snapshot: &ProfilePlayback, source: ResumeSource) -> bool {
     snapshot.version == VERSION
         && snapshot.source == source
+        && (snapshot.playback.playlist_current_index == -1
+            || usize::try_from(snapshot.playback.playlist_current_index)
+                .is_ok_and(|index| index < snapshot.playback.playlist_tracks.len()))
         && snapshot.playback.playlist_tracks.iter().all(|track| {
             track.id > 0 && track.file_path.is_empty() == matches!(source, ResumeSource::NetEase(_))
         })
@@ -234,7 +237,7 @@ pub fn save_current(state: &AppState) -> AppResult<()> {
         }
     };
     write(&state.paths, &snapshot)?;
-    if snapshot.source != saved_source || !active_path(&state.paths).is_file() {
+    if load::<ResumeSource>(&active_path(&state.paths)) != Some(snapshot.source) {
         write_json_sync(&active_path(&state.paths), &snapshot.source)?;
     }
     remove_temporary_marker(&state.paths)
@@ -284,6 +287,9 @@ mod tests {
         write(&paths, &snapshot)?;
         snapshot.volume = 63;
         write(&paths, &snapshot)?;
+        snapshot.playback.playlist_current_index = 17;
+        write_json_sync(&paths.data_dir.join("playback-v1/netease-42.json"), &snapshot)?;
+        assert_eq!(read(&paths, account).map(|snapshot| snapshot.volume), Some(32));
         std::fs::write(paths.data_dir.join("playback-v1/netease-42.json"), b"corrupt")?;
         assert_eq!(read(&paths, account).map(|snapshot| snapshot.volume), Some(32));
         assert!(read(&paths, ResumeSource::NetEase(7)).is_none());

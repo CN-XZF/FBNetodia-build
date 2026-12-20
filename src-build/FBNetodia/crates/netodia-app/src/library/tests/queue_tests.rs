@@ -721,3 +721,22 @@ async fn playback_mode_remembers_shuffle_even_without_tracks() -> Result<(), App
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn restored_duplicates_have_distinct_anchors_and_missing_rows_do_not_skip_twice()
+-> Result<(), AppError> {
+    let db = DbPool::test_pool().await?;
+    queries::folder::insert_folder(&db, "/music", true).await?;
+    let kept = insert_test_track(&db, "/music/kept.mp3", "Kept", "Artist", "Album", "Rock").await?;
+    let mut saved = persisted(vec![], -1);
+    saved.playlist_tracks =
+        [9_999, kept, kept].into_iter().map(|id| (*make_summary(id)).clone()).collect();
+    saved.playlist_current_index = 0;
+    saved.current_position_ms = Some(133_000);
+    let (snapshot, rows) = resolve_persisted_playlist(&db, Some(saved)).await?;
+    assert_eq!(snapshot.map(|item| item.queue.current_index), Some(0));
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].last_position, 0);
+    assert!(!Arc::ptr_eq(&rows[0], &rows[1]));
+    Ok(())
+}

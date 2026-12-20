@@ -447,6 +447,22 @@ async fn resolve_temporary(
     let Some(mut saved) = playback_profiles::read_temporary(&state.paths, source, account) else {
         return Ok(None);
     };
+    // A deleted anchor may have been remapped to its successor by queue restore.
+    // Attaching the one-off there would advance past that successor a second time.
+    if source == ResumeSource::Local {
+        let Some(profile) = playback_profiles::read(&state.paths, source) else {
+            return Ok(None);
+        };
+        let Some(anchor) = usize::try_from(profile.playback.playlist_current_index)
+            .ok()
+            .and_then(|index| profile.playback.playlist_tracks.get(index))
+        else {
+            return Ok(None);
+        };
+        if queries::track::get_track_summaries_by_ids(&state.db, &[anchor.id]).await?.is_empty() {
+            return Ok(None);
+        }
+    }
     if !saved.track.file_path.is_empty() {
         let rows = queries::track::get_track_summaries_by_ids(&state.db, &[saved.track.id]).await?;
         let Some(track) = rows.into_iter().next().filter(|track| !track.file_path.is_empty())
@@ -496,10 +512,11 @@ pub(crate) async fn load_saved_queue(
 ) -> AppResult<Option<SavedQueue>> {
     let Some(profile) = playback_profiles::read(&state.paths, source) else { return Ok(None) };
     let (persisted, tracks) = resolve_persisted_playlist(&state.db, Some(profile.playback)).await?;
-    let index = persisted
-        .as_ref()
-        .and_then(|queue| usize::try_from(queue.queue.current_index).ok())
-        .unwrap_or(0);
+    let Some(index) =
+        persisted.as_ref().and_then(|queue| usize::try_from(queue.queue.current_index).ok())
+    else {
+        return Ok(None);
+    };
     let Some(track) = tracks.get(index) else { return Ok(None) };
     let duration_ms = u64::try_from(track.duration_ms).unwrap_or_default();
     let position_ms =
@@ -586,11 +603,11 @@ async fn resolve_persisted_playlist(
         .filter(|track| !track.file_path.is_empty())
         .map(|track| track.id)
         .collect();
-    let local_by_id: HashMap<i64, Arc<TrackSummary>> =
+    let local_by_id: HashMap<i64, TrackSummary> =
         queries::track::get_track_summaries_by_ids(db, &local_ids)
             .await?
             .into_iter()
-            .map(|track| (track.id, Arc::new(track)))
+            .map(|track| (track.id, track))
             .collect();
 
     let mut summaries = Vec::with_capacity(persisted.playlist_tracks.len());
@@ -599,7 +616,7 @@ async fn resolve_persisted_playlist(
         let resolved = if track.file_path.is_empty() {
             Some(Arc::new(track.clone()))
         } else {
-            local_by_id.get(&track.id).cloned()
+            local_by_id.get(&track.id).cloned().map(Arc::new)
         };
         old_to_new.push(resolved.as_ref().map(|_| summaries.len()));
         if let Some(track) = resolved {

@@ -119,7 +119,7 @@ async fn persist(db: &DbPool, queue_path: &Path, snapshot: PlaybackSnapshot) {
     let path: PathBuf = queue_path.to_path_buf();
     let playback = snapshot.playback;
     // Keep the legacy fallback exclusively local for rollback to an earlier build.
-    if playback.playlist_tracks.is_empty()
+    if (playback.playlist_tracks.is_empty() && playback.queue.track_ids.is_empty())
         || playback.playlist_tracks.iter().any(|track| track.file_path.is_empty())
     {
         return;

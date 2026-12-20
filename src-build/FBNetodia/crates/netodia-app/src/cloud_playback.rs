@@ -814,6 +814,10 @@ impl CloudPlayback {
                 })
                 .collect();
             state.queue.remove_batch(&indices);
+            if !indices.is_empty() {
+                // A local one-off may still hold a foreign anchor and successors.
+                state.temporary = None;
+            }
             state.cloud_queue_owner = None;
             state.cloud_stream = None;
             if cloud_active {
@@ -1541,7 +1545,10 @@ impl CloudPlayback {
         keep_paused: bool,
         start_position: Option<Duration>,
     ) -> AppResult<()> {
-        let attempts = lock_state(&self.player_state).queue.len().max(1);
+        let attempts = {
+            let player = lock_state(&self.player_state);
+            if player.temporary.is_some() { 1 } else { player.queue.len().max(1) }
+        };
         let mut song_id = first_song_id;
         let mut last_error = None;
         for attempt in 0..attempts {
@@ -1721,17 +1728,12 @@ async fn download_cover(
     url: &str,
     dir: &std::path::Path,
 ) -> Option<String> {
-    const MAX_BYTES: u64 = 1_048_576;
-    let url = crate::cloud::cover_request_url(url)?;
-    let bytes = netodia_net::services::net::get_capped(
-        http,
-        &url,
-        "NetEase cover",
+    let bytes = tokio::time::timeout(
         Duration::from_secs(30),
-        MAX_BYTES,
+        crate::cloud::fetch_cover_bytes(http, url, 1_048_576),
     )
     .await
-    .ok()?;
+    .ok()??;
     let dir = dir.to_path_buf();
     tokio::task::spawn_blocking(move || {
         netodia_artwork::media::image::artwork::store_image(&bytes, "jpg", &dir)
