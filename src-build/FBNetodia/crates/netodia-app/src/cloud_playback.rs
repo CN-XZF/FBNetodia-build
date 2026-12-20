@@ -332,10 +332,6 @@ impl CloudPlayback {
         })
     }
 
-    pub fn account_status(&self) -> SessionStatus {
-        self.cloud.status()
-    }
-
     pub fn subscribe_account(&self) -> watch::Receiver<SessionStatus> {
         self.cloud.subscribe()
     }
@@ -698,13 +694,8 @@ impl CloudPlayback {
         self.cloud.login_email(email, password).await
     }
 
-    pub async fn begin_qr_login(&self) -> AppResult<String> {
-        self.stop_for_logout();
-        self.cloud.begin_qr_login().await
-    }
-
-    pub async fn begin_qr_login_if_signed_out(&self) -> AppResult<Option<String>> {
-        self.cloud.begin_qr_login_if_signed_out().await
+    pub async fn begin_qr_login(&self, automatic: bool) -> AppResult<Option<String>> {
+        self.cloud.begin_qr_login(automatic).await
     }
 
     pub async fn check_qr_login(

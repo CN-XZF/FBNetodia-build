@@ -896,20 +896,15 @@ impl CloudService {
         self.complete_login(account).await
     }
 
-    pub async fn begin_qr_login(&self) -> AppResult<String> {
+    /// A stale refresh click must never log out an account restored in the meantime.
+    /// Only an explicit refresh can replace a pending, offline restore.
+    pub async fn begin_qr_login(&self, automatic: bool) -> AppResult<Option<String>> {
         let _guard = self.transition.lock().await;
-        self.begin_login().await;
-        self.client.qr_key().await.map_err(Into::into)
-    }
-
-    /// Starts the launch-page QR flow only when session restoration has left the user signed out.
-    /// The transition lock keeps this check from racing a saved-cookie restore.
-    pub async fn begin_qr_login_if_signed_out(&self) -> AppResult<Option<String>> {
-        let _guard = self.transition.lock().await;
-        if self.status().account.is_some() || self.pending_restore.lock().await.is_some() {
+        if self.status().account.is_some()
+            || (automatic && self.pending_restore.lock().await.is_some())
+        {
             return Ok(None);
         }
-        self.begin_login().await;
         self.client.qr_key().await.map(Some).map_err(Into::into)
     }
 
@@ -937,11 +932,16 @@ impl CloudService {
             NetEaseQrStatus::Authorized => QrStatus::Authorized,
         };
         if result == QrStatus::Authorized {
-            let account = probe.account().await?;
+            let account = tokio::select! {
+                biased;
+                () = cancel.cancelled() => return Err(AppError::network_msg("二维码登录已取消")),
+                result = probe.account() => result?,
+            };
             if cancel.is_cancelled() || account.id <= 0 {
                 return Err(AppError::network_msg("二维码登录已取消"));
             }
             self.client.restore_cookie(&probe.cookie_for_storage().await).await;
+            self.pending_restore.lock().await.take();
             self.commit_login(account, Some(cancel)).await?;
         }
         Ok(result)
@@ -1253,8 +1253,19 @@ pub(crate) mod tests {
             cookie: "saved-cookie".to_owned(),
         });
 
-        assert!(matches!(service.begin_qr_login_if_signed_out().await, Ok(None)));
+        assert!(matches!(service.begin_qr_login(true).await, Ok(None)));
         assert!(service.pending_restore.lock().await.is_some());
+    }
+
+    #[tokio::test]
+    async fn delayed_qr_refresh_preserves_a_restored_account() {
+        let service = service_for_test();
+        service.publish(Some(Account { id: 42, ..Account::default() }), None, true);
+        let original = service.status();
+        for automatic in [false, true] {
+            assert!(matches!(service.begin_qr_login(automatic).await, Ok(None)));
+            assert_eq!(service.status(), original);
+        }
     }
 
     #[tokio::test]

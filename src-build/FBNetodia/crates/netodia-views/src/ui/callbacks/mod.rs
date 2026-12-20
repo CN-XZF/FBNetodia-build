@@ -376,6 +376,11 @@ fn wire_set_playback_speed(player: &Player<'_>, state: &AppState) {
 fn wire_persist_selected_index(ui: &AppWindow, state: &AppState) {
     crate::ui::nav_history::wire_list_positions(ui);
     let nav = ui.global::<Nav>();
+    let services = &netodia_app::platforms::SERVICES;
+    let domains: Vec<slint::SharedString> = services.iter().map(|s| s.domain().into()).collect();
+    let enabled: Vec<bool> = services.iter().map(|s| s.website().is_some()).collect();
+    nav.set_platform_domains(ModelRc::new(slint::VecModel::from(domains)));
+    nav.set_platform_website_enabled(ModelRc::new(slint::VecModel::from(enabled)));
     let s = state.clone();
     let ui_weak = ui.as_weak();
     let runtime = state.runtime.clone();
