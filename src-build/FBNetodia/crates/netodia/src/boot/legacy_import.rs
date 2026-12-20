@@ -1,4 +1,4 @@
-//! First-run import, before the player opens the live SQLite connection.
+//! First-run import, before the player opens the live `SQLite` connection.
 
 use std::path::Path;
 

@@ -43,7 +43,7 @@ fn invalid(message: &str) -> AppError {
 }
 
 /// Attach a WAL-aware, read-only source. All source reads and destination writes use the
-/// same SQLite transaction, so playlist order and its track references share a snapshot.
+/// same `SQLite` transaction, so playlist order and its track references share a snapshot.
 pub async fn copy(source: &Path, target: &DbPool) -> AppResult<()> {
     let mut uri =
         url::Url::from_file_path(source).map_err(|()| invalid("Invalid legacy database path"))?;

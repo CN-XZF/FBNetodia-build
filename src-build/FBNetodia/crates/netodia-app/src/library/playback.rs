@@ -52,7 +52,7 @@ pub async fn player_play_tracks(
     player_play_tracks_reserved(ctx, track_ids, start_index, None, request).await
 }
 
-/// Start the local list only if the dispatch that initiated its SQLite query is still current.
+/// Start the local list only if the dispatch that initiated its `SQLite` query is still current.
 pub async fn player_play_tracks_reserved(
     ctx: &PlaybackContext,
     track_ids: Vec<i64>,
