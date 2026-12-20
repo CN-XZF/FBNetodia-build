@@ -1,6 +1,10 @@
 # Feng Bro Music
 
-Feng Bro Music 由 [FBNetodia](https://github.com/CN-XZF/FBNetodia-build) 改版，源自 [Netodia](https://github.com/HELPMEEADICE/Netodia) 的桌面音乐播放器，使用 Rust 和 Slint 构建。完整 Cargo 工作区现已纳入 [`src-build/FBNetodia`](src-build/FBNetodia)，该目录是开发与 Windows CI 共用的源码入口。
+**面向 Windows x64 的原生桌面音乐播放器**，由 Feng Bro 基于 [FBNetodia](https://github.com/CN-XZF/FBNetodia-build) 与 [Netodia](https://github.com/HELPMEEADICE/Netodia) 改版。使用 Rust 和 Slint 构建，提供网易云音乐、本地曲库、歌词、播放队列与音质管理。
+
+Feng Bro Music 采用沉浸式播放界面，支持按平台查看歌单和独立导入旧版资料。QQ 音乐、酷狗音乐、Spotify 和汽水音乐目前提供官方入口，具体登录、播放和同步能力以[平台能力记录](docs/feng-bro-music/platforms.md)为准。
+
+[下载与使用](#windows-使用) · [平台能力](docs/feng-bro-music/platforms.md) · [Windows 验收](docs/feng-bro-music/windows-validation.md) · [源码与构建](#源码和构建)
 
 ## 功能
 
