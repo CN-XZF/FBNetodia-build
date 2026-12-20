@@ -111,6 +111,7 @@ fn install_account_refresher(ui: &AppWindow, state: &AppState, playlists_ui: &Ar
                 detail.set_subscription_state(0);
                 detail.set_sync_message(slint::SharedString::default());
                 detail.set_sync_busy(false);
+                detail.set_sync_conflict(false);
                 release_detail_hero_images(&ui, &detail);
                 detail.set_cloud_collection(false);
                 detail.set_loading(false);

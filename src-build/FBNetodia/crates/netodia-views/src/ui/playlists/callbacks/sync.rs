@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use netodia_app::state::AppState;
-use netodia_core::error::describe;
+use netodia_core::error::{AppError, describe};
 use netodia_ui::{AppWindow, PlaylistDetail};
 use slint::{ComponentHandle, SharedString};
 
@@ -41,6 +41,7 @@ pub(super) fn wire(ui: &AppWindow, state: &AppState, pu: &Arc<PlaylistsUi>) {
         };
         detail.set_confirm_subscription(false);
         detail.set_sync_busy(true);
+        detail.set_sync_conflict(false);
         detail.set_sync_message(SharedString::default());
         detail.set_sync_confirmed(false);
         let weak = weak.clone();
@@ -89,6 +90,7 @@ pub(super) fn wire(ui: &AppWindow, state: &AppState, pu: &Arc<PlaylistsUi>) {
                         // No further write until a fresh header verifies eligibility again.
                         view.subscription.lock().take();
                         g.set_subscription_state(0);
+                        g.set_sync_conflict(matches!(&err, AppError::PlaylistConflict));
                         g.set_sync_message(describe(&err).into());
                     }
                 }

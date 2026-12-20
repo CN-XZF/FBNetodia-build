@@ -3151,3 +3151,30 @@ msgstr ""
 
 msgid "Play this group"
 msgstr ""
+
+msgid "Signed out"
+msgstr ""
+
+msgid "Search, library and playback unavailable."
+msgstr ""
+
+msgid "Windows music service authorization pending."
+msgstr ""
+
+msgid "Desktop library and playback authorization pending."
+msgstr ""
+
+msgid "Permission to combine services is pending."
+msgstr ""
+
+msgid "Music catalog authorization pending."
+msgstr ""
+
+msgid "Syncing…"
+msgstr ""
+
+msgid "Sync failed"
+msgstr ""
+
+msgid "Playlist changed on NetEase. Refresh to review."
+msgstr ""

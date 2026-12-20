@@ -52,6 +52,7 @@ pub fn apply_results_to_slint(
     let cache = request.map(|request| (request, results.clone()));
     let search_ui = search_ui.clone();
     let generation = search_ui.fetch_token.load(Ordering::Acquire);
+    let cached_account = search_ui.result_account.load(Ordering::Acquire);
 
     let weak = weak.clone();
     let _ = slint::invoke_from_event_loop(move || {
@@ -61,6 +62,8 @@ pub fn apply_results_to_slint(
             || g.get_query().trim() != expected
             || search_ui.fetch_token.load(Ordering::Acquire)
                 != cache.as_ref().map_or(generation, |((token, _, _), _)| *token)
+            || (cache.is_none()
+                && search_ui.result_account.load(Ordering::Acquire) != cached_account)
         {
             return;
         }

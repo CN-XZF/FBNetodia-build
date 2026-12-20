@@ -43,9 +43,10 @@ export component PlaylistDetailBody inherits Rectangle {
             overflow: elide;
             color: Theme.subtext0;
             vertical-alignment: center;
-            text: PlaylistDetail.sync-busy ? @tr("Loading…")
+            text: PlaylistDetail.sync-busy ? @tr("Syncing…")
                 : PlaylistDetail.confirm-subscription ? @tr("NetEase Music") + " · #" + PlaylistDetail.playlist.remote_id + " · " + PlaylistDetail.playlist.name
-                : PlaylistDetail.sync-message != "" ? PlaylistDetail.sync-message
+                : PlaylistDetail.sync-conflict ? @tr("Playlist changed on NetEase. Refresh to review.")
+                : PlaylistDetail.sync-message != "" ? @tr("Sync failed") + " · " + PlaylistDetail.sync-message
                 : PlaylistDetail.sync-confirmed ? @tr("NetEase collection verified")
                 : @tr("NetEase Music") + " · " + @tr("Read-only tracks")
                     + (PlaylistDetail.last-refresh == "" ? "" : " · " + PlaylistDetail.last-refresh);

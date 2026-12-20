@@ -77,6 +77,7 @@ fn publish_access(
     *pu.subscription.lock() = target;
     g.set_subscription_state(membership);
     g.set_sync_busy(false);
+    g.set_sync_conflict(false);
     g.set_sync_confirmed(false);
     g.set_confirm_subscription(false);
     g.set_sync_message(SharedString::default());
@@ -396,6 +397,7 @@ fn seat_pending_header(
         g.set_loading(true);
         g.set_subscription_state(0);
         g.set_sync_busy(false);
+        g.set_sync_conflict(false);
         g.set_confirm_subscription(false);
         g.set_sync_message(SharedString::default());
         playlists_ui.subscription.lock().take();

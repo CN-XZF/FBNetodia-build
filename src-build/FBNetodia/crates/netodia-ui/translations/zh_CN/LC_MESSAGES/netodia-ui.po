@@ -3133,3 +3133,30 @@ msgstr "请切换到网易云音乐筛选进行单独搜索。"
 
 msgid "Play this group"
 msgstr "播放本组"
+
+msgid "Signed out"
+msgstr "未登录"
+
+msgid "Search, library and playback unavailable."
+msgstr "搜索、曲库和播放不可用。"
+
+msgid "Windows music service authorization pending."
+msgstr "Windows 音乐服务授权待确认。"
+
+msgid "Desktop library and playback authorization pending."
+msgstr "桌面曲库与播放授权待确认。"
+
+msgid "Permission to combine services is pending."
+msgstr "聚合使用授权待确认。"
+
+msgid "Music catalog authorization pending."
+msgstr "音乐曲库授权待确认。"
+
+msgid "Syncing…"
+msgstr "正在同步…"
+
+msgid "Sync failed"
+msgstr "同步失败"
+
+msgid "Playlist changed on NetEase. Refresh to review."
+msgstr "网易云歌单已变更，请刷新后核对。"

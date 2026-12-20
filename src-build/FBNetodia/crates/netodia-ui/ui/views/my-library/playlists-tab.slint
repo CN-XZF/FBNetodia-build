@@ -61,6 +61,8 @@ export component MyLibraryPlaylistsTab inherits Rectangle {
             Text {
                 text: @tr("NetEase Music")
                     + (CloudAccount.logged-in && CloudAccount.account-name != "" ? " · " + CloudAccount.account-name : "")
+                    + (Playlists.category == 1 ? " · " + @tr("Created playlists")
+                        : Playlists.category == 0 ? " · " + @tr("Collected playlists") : "")
                     + " · " + @tr("Read-only tracks")
                     + (Playlists.last-refresh == "" ? "" : " · " + Playlists.last-refresh);
                 color: Theme.subtext0;
