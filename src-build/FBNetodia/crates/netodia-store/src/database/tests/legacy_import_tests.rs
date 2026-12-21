@@ -51,7 +51,9 @@ async fn imports_committed_wal_data_and_keeps_playlist_order_and_source() -> App
             .fetch_all(new.read())
             .await?;
     assert_eq!(order, [2, 1]);
-    let imported = folders(&new).await?.pop().expect("imported folder");
+    let imported = folders(&new).await?.pop().ok_or_else(|| {
+        netodia_core::error::AppError::Validation("Missing imported folder".into())
+    })?;
     assert_eq!(missing_count(&new, imported.id).await?, 2);
     let replacement = root.path().join("relocated");
     std::fs::create_dir(&replacement)?;
