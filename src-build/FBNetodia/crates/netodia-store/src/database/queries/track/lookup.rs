@@ -61,7 +61,7 @@ pub async fn get_track_summaries_by_ids(
     let mut map: HashMap<i64, track::TrackSummary> = HashMap::with_capacity(summaries.len());
     map.extend(summaries.into_iter().map(|t| (t.id, t)));
 
-    Ok(ids.iter().filter_map(|id| map.remove(id)).collect())
+    Ok(ids.iter().filter_map(|id| map.get(id).cloned()).collect())
 }
 
 /// Fetch `TagEditRow` projections by IDs for the Edit-Track-Information dialog, preserving the

@@ -27,8 +27,10 @@ fn resolve_start_slot(
     summaries: &[Arc<TrackSummary>],
     start_index: Option<usize>,
 ) -> Option<usize> {
-    let wanted = start_index.and_then(|i| track_ids.get(i).copied())?;
-    summaries.iter().position(|t| t.id == wanted)
+    let index = start_index?;
+    let wanted = *track_ids.get(index)?;
+    let occurrence = track_ids[..index].iter().filter(|&&id| id == wanted).count();
+    summaries.iter().enumerate().filter(|(_, t)| t.id == wanted).nth(occurrence).map(|(i, _)| i)
 }
 
 /// Replace the queue with `track_ids` and start at `start_index` (`None` =

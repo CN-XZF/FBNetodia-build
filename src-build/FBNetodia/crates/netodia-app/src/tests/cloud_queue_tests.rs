@@ -121,6 +121,8 @@ fn replace(queue: &mut QueueState, shuffle: CloudQueueShuffle, start_index: usiz
         tracks: vec![track(19), track(20), track(21), track(22)],
         start_index,
         shuffle,
+        session_generation: 0,
+        audio: None,
     }
     .apply(queue, &mut StdRng::seed_from_u64(42));
 }

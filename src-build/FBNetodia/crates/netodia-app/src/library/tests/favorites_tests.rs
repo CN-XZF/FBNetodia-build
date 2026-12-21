@@ -33,6 +33,7 @@ impl Fixture {
     fn seat(&self, id: i64, favorite: bool) {
         let mut track = (*test_track("Song", Some("Artist"), None)).clone();
         track.id = id;
+        track.file_path = format!("/music/{id}.mp3");
         track.is_favorite = favorite;
         lock_state(&self.write.player_state).source = Some(Arc::new(track));
     }
@@ -138,5 +139,19 @@ async fn toggling_an_already_favorited_track_clears_it() -> Result<(), AppError>
 
     assert_eq!(toggled, Some((id, false)));
     assert!(!fixture.row_favorite(id).await?);
+    Ok(())
+}
+
+#[tokio::test]
+async fn local_write_cannot_patch_a_cloud_track_with_the_same_number() -> Result<(), AppError> {
+    let fixture = Fixture::new().await?;
+    let id = fixture.track("local").await?;
+    let mut cloud = test_track("Cloud", None, None);
+    Arc::make_mut(&mut cloud).id = id;
+    lock_state(&fixture.write.player_state).source = Some(cloud);
+    fixture.write.set(&[id], true).await?;
+    assert_eq!(fixture.deck_favorite(), Some(false));
+    assert!(fixture.row_favorite(id).await?);
+    assert_eq!(fixture.write.toggle_current().await?, None);
     Ok(())
 }

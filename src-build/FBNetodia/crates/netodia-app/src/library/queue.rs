@@ -39,6 +39,22 @@ pub async fn queue_import_files(
     append_imported(&state.playback_ctx(), &state.cover_cache, &file_paths).await
 }
 
+fn enqueue_local(s: &mut PlayerState, tracks: Vec<Arc<TrackSummary>>, next: bool) -> AppResult<()> {
+    if tracks.is_empty() {
+        return Ok(());
+    }
+    if !s.accepts_queue_source(false) || tracks.iter().any(|t| t.file_path.is_empty()) {
+        return Err(AppError::Queue("请先切换到本地队列，或使用点播".into()));
+    }
+    s.cloud_queue_owner = None;
+    if next {
+        s.queue.insert_next_many(tracks.into_iter());
+    } else {
+        s.queue.add_tracks(tracks);
+    }
+    Ok(())
+}
+
 /// Import `file_paths` and append them to whatever is already queued.
 async fn append_imported(
     ctx: &PlaybackContext,
@@ -53,9 +69,7 @@ async fn append_imported(
         // result, so an emptied `summaries` on it costs nothing.
         let mut summaries = std::mem::take(&mut result.summaries);
         sort_for_queue(&mut summaries);
-        with_state_emit(&ctx.player_state, &ctx.sinks, |s| {
-            s.queue.add_tracks(summaries);
-        });
+        with_state_emit(&ctx.player_state, &ctx.sinks, |s| enqueue_local(s, summaries, false))?;
     }
 
     Ok(result)
@@ -111,10 +125,7 @@ pub async fn queue_add_tracks(state: &AppState, track_ids: Vec<i64>) -> Result<(
             .collect();
 
     log::debug!("queue: append {} track(s)", summaries.len());
-    with_state_emit(&state.player_state, &state.sinks, |s| {
-        s.queue.add_tracks(summaries);
-    });
-    Ok(())
+    with_state_emit(&state.player_state, &state.sinks, |s| enqueue_local(s, summaries, false))
 }
 
 /// The context menu's "Play Next": insert after `current_index` in input order,
@@ -143,10 +154,7 @@ async fn play_next_many(
             .collect();
 
     log::debug!("queue: play next, {} track(s)", summaries.len());
-    with_state_emit(player_state, sinks, |s| {
-        s.queue.insert_next_many(summaries.into_iter());
-    });
-    Ok(())
+    with_state_emit(player_state, sinks, |s| enqueue_local(s, summaries, true))
 }
 
 pub fn queue_remove(state: &AppState, index: usize) -> Result<(), AppError> {
@@ -180,6 +188,7 @@ pub fn queue_clear(state: &AppState) -> Result<(), AppError> {
     log::debug!("queue: clear");
     with_state_emit(&state.player_state, &state.sinks, |s| {
         s.queue.clear();
+        s.standalone_cloud = false;
     });
     Ok(())
 }
@@ -358,6 +367,42 @@ fn load_persisted_playback(paths: &Paths) -> Option<PersistedPlayback> {
     }
     let json = std::fs::read_to_string(&paths.queue_path).ok()?;
     serde_json::from_str(&json).ok()
+}
+
+/// Publish a local-only queue alongside the staged legacy database. Resolve
+/// every ID against the copied rows, including any folder relinks made at import.
+pub async fn import_legacy_queue(db: &DbPool, old: &Paths, staged: &Paths) -> AppResult<()> {
+    let Some(mut saved) = load_persisted_playback(old) else { return Ok(()) };
+    if !saved.playlist_tracks.is_empty() {
+        let current = usize::try_from(saved.playlist_current_index).ok();
+        let mut local = Vec::new();
+        let mut selected = None;
+        for (index, track) in saved.playlist_tracks.into_iter().enumerate() {
+            if track.file_path.is_empty() {
+                continue;
+            }
+            if selected.is_none() && current.is_some_and(|i| index >= i) {
+                selected = Some(local.len());
+                if current != Some(index) {
+                    saved.current_position_ms = Some(0);
+                }
+            }
+            local.push(track);
+        }
+        if local.is_empty() {
+            return Ok(());
+        }
+        saved.playlist_current_index = current_index_to_i32(selected);
+        saved.playlist_tracks = local;
+    }
+    let (resolved, rows) = resolve_persisted_playlist(db, Some(saved)).await?;
+    let Some(resolved) = resolved else { return Ok(()) };
+    if rows.is_empty() || rows.iter().any(|row| row.file_path.is_empty()) {
+        return Ok(());
+    }
+    let mut player = PlayerState::default();
+    restore_queue(&mut player, rows, &resolved.queue);
+    netodia_core::utils::atomic_file::write_json_sync(&staged.queue_path, &player.to_persisted())
 }
 
 /// Startup restore: what the last session was playing back into `PlayerState`, once, from

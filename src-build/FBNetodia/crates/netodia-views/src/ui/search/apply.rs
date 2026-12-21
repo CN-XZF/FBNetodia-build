@@ -98,6 +98,15 @@ fn sort_track_rows(
     tracks: &[RsTrackListRow],
     sort: &netodia_app::services::settings::ViewSort,
 ) -> (Vec<UiTrackListRow>, i32) {
+    let sorted = ordered_tracks(tracks, sort);
+    let total = len_as_i32(sorted.len());
+    (crate::ui::tracks::to_slint_track_list_rows(&sorted), total)
+}
+
+pub(super) fn ordered_tracks(
+    tracks: &[RsTrackListRow],
+    sort: &netodia_app::services::settings::ViewSort,
+) -> Vec<RsTrackListRow> {
     // The FTS5 `ORDER BY rank` lands these rank-ordered, but the user may
     // have picked a different sort after the fact.
     let mut sorted: Vec<RsTrackListRow> = tracks.to_vec();
@@ -118,8 +127,7 @@ fn sort_track_rows(
         );
     }
 
-    let total = len_as_i32(sorted.len());
-    (crate::ui::tracks::to_slint_track_list_rows(&sorted), total)
+    sorted
 }
 
 /// Truncate the Songs rows against the live `show-all-tracks` flag and write
@@ -209,11 +217,9 @@ pub fn clear_results_on_ui(ui: &AppWindow) {
 
 /// Flip `is_favorite` on a single row in the Slint `VecModel`. Only touches
 /// the affected row — scroll position and neighbouring rows stay put.
-pub fn apply_row_favorite(weak: &Weak<AppWindow>, id: i64, fav: bool) {
-    let _ = weak.upgrade_in_event_loop(move |ui| {
-        model_patch::patch_track_row_by_id(&ui.global::<Search>().get_tracks(), id, |r| {
-            r.is_favorite = fav;
-        });
+pub fn apply_row_favorite(ui: &AppWindow, id: i64, fav: bool) {
+    model_patch::patch_track_row_by_id(&ui.global::<Search>().get_tracks(), id, |r| {
+        r.is_favorite = fav;
     });
 }
 

@@ -740,3 +740,85 @@ async fn restored_duplicates_have_distinct_anchors_and_missing_rows_do_not_skip_
     assert!(!Arc::ptr_eq(&rows[0], &rows[1]));
     Ok(())
 }
+
+#[test]
+fn temporary_edits_preserve_the_original_position_and_follow_wrap_order() {
+    let mut s = PlayerState::default();
+    s.queue.add_tracks((1..=4).map(make_summary).collect());
+    s.queue.current_index = Some(2);
+    s.queue.repeat_mode = RepeatMode::All;
+    s.source = s.queue.get_current().cloned();
+    s.position_ms = 133_000;
+    s.mark_temporary(None);
+    s.source = Some(make_summary(9));
+    s.position_ms = 7_000;
+    s.queue.remove_at(1);
+    let saved = s.to_persisted();
+    assert_eq!(saved.queue.track_ids, [1, 3, 4]);
+    assert_eq!(saved.current_position_ms, Some(133_000));
+    s.queue.remove_at(1);
+    let saved = s.to_persisted();
+    assert_eq!(saved.queue.track_ids, [1, 4]);
+    assert_eq!(saved.playlist_current_index, 1);
+    assert_eq!(saved.current_position_ms, Some(0));
+    drop(s.build_next_actions());
+    assert_eq!(s.current_track().map(|t| t.id), Some(4));
+    assert!(s.temporary.is_none());
+}
+
+#[test]
+fn local_append_respects_the_origin_during_a_cross_source_one_off() {
+    let mut s = PlayerState::default();
+    let mut cloud = make_summary(42);
+    Arc::make_mut(&mut cloud).file_path.clear();
+    s.queue.add_tracks(vec![cloud]);
+    s.queue.current_index = Some(0);
+    s.mark_temporary(None);
+    s.source = Some(make_summary(42));
+    assert!(enqueue_local(&mut s, vec![make_summary(7)], true).is_err());
+    assert_eq!(s.queue.len(), 1);
+    assert!(s.accepts_queue_source(true));
+}
+
+#[tokio::test]
+async fn legacy_import_filters_cloud_rows_without_losing_duplicate_local_rows() -> AppResult<()> {
+    let db = DbPool::test_pool().await?;
+    queries::folder::insert_folder(&db, "/music", true).await?;
+    let id = insert_test_track(&db, "/music/a.mp3", "A", "Artist", "Album", "Rock").await?;
+    let root = tempfile::tempdir()?;
+    let old = Paths::rooted_at(root.path().join("old"));
+    let staged = Paths::rooted_at(root.path().join("staged"));
+    old.create_dirs()?;
+    staged.create_dirs()?;
+    let local = (*make_summary(id)).clone();
+    let mut cloud = local.clone();
+    cloud.file_path.clear();
+    let mut saved = persisted(vec![], -1);
+    saved.playlist_tracks = vec![local.clone(), cloud, local];
+    saved.playlist_current_index = 1;
+    saved.current_position_ms = Some(15_000);
+    netodia_core::utils::atomic_file::write_json_sync(&old.queue_path, &saved)?;
+    import_legacy_queue(&db, &old, &staged).await?;
+    assert_eq!(load_persisted_playback(&old), Some(saved));
+    let result =
+        load_persisted_playback(&staged).ok_or_else(|| AppError::Queue("missing".into()))?;
+    assert_eq!(result.queue.track_ids, [id, id]);
+    assert_eq!(result.playlist_current_index, 1);
+    assert_eq!(result.current_position_ms, Some(0));
+    Ok(())
+}
+
+#[test]
+fn a_deleted_tail_has_no_implicit_resume_slot() {
+    let mut s = PlayerState::default();
+    s.queue.add_tracks(vec![make_summary(1), make_summary(2)]);
+    s.queue.current_index = Some(1);
+    s.source = s.queue.get_current().cloned();
+    s.mark_temporary(None);
+    s.source = Some(make_summary(9));
+    s.queue.remove_at(1);
+    assert_eq!(s.to_persisted().playlist_current_index, -1);
+    drop(s.build_end_of_stream_actions());
+    assert!(s.current_track().is_none());
+    assert_eq!(s.to_persisted().playlist_current_index, -1);
+}

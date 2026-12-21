@@ -30,10 +30,17 @@ fn wire_track_actions(ui: &AppWindow, state: &AppState) {
     actions.on_enqueue(move |remote_id, play_next| {
         let Some(id) = crate::ui::util::parse_cloud_id(remote_id.as_str()) else { return };
         let generation = s.cloud_playback.queue_generation();
+        let account = s.cloud.account_tasks_token();
         let s = s.clone();
         s.runtime.clone().spawn(async move {
+            if account.is_cancelled() {
+                return;
+            }
             if let Err(error) = s.cloud_playback.enqueue(&[id], play_next, generation).await {
-                log::warn!("cloud_tracks::enqueue({id}): {}", describe(&error));
+                netodia_core::utils::toast::notify(
+                    netodia_core::utils::toast::ToastKind::OperationFailed,
+                    describe(&error),
+                );
             }
         });
     });

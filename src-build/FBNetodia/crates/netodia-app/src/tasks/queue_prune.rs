@@ -99,7 +99,7 @@ async fn reconcile_once(
     // rebuilds rows automatically.
     emit_and_execute(&**engine, player_state, sinks, |s| {
         let outcome = s.queue.prune_missing_local(&to_remove);
-        if !outcome.current_was_removed {
+        if s.temporary.is_some() || !outcome.current_was_removed {
             return Vec::new();
         }
         if let Some(track) = s.queue.get_current().cloned() {

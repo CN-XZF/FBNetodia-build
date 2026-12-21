@@ -21,7 +21,7 @@ pub fn sync_current_track_if_in(
 ) {
     let affects_current = {
         let g = lock_state(state);
-        g.current_track().is_some_and(|t| ids.contains(&t.id))
+        g.current_track().is_some_and(|t| !t.file_path.is_empty() && ids.contains(&t.id))
     };
     if !affects_current {
         return;
@@ -30,6 +30,7 @@ pub fn sync_current_track_if_in(
         // Re-check the id under the emit lock — the track may have advanced
         // between the pre-check and here.
         if let Some(track) = s.current_track_mut()
+            && !track.file_path.is_empty()
             && ids.contains(&track.id)
         {
             apply(Arc::make_mut(track));
@@ -67,16 +68,31 @@ pub fn sync_track_summaries<S: std::hash::BuildHasher>(
 
     with_state_emit(state, sinks, |s| {
         if let Some(track) = s.current_track_mut()
+            && !track.file_path.is_empty()
             && let Some(f) = fresh.get(&track.id)
         {
             *Arc::make_mut(track) = f.clone();
         }
 
         let mut queue_touched = false;
+        let mut replacements = HashMap::new();
         for track in &mut s.queue.tracks {
-            if let Some(f) = fresh.get(&track.id) {
-                *Arc::make_mut(track) = f.clone();
+            if !track.file_path.is_empty()
+                && let Some(f) = fresh.get(&track.id)
+            {
+                let updated = Arc::new(f.clone());
+                if s.temporary.is_some() {
+                    replacements.insert(Arc::as_ptr(track), updated.clone());
+                }
+                *track = updated;
                 queue_touched = true;
+            }
+        }
+        if let Some(temp) = &mut s.temporary {
+            for entry in temp.anchor.iter_mut().chain(temp.successors.iter_mut()) {
+                if let Some(updated) = replacements.get(&Arc::as_ptr(entry)) {
+                    *entry = updated.clone();
+                }
             }
         }
         // A field-level `Arc::make_mut` doesn't advance the queue version on its

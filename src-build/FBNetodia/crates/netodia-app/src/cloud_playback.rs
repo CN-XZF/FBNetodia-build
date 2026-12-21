@@ -149,6 +149,7 @@ pub struct CloudPlayback {
     listening_generation: Arc<AtomicU64>,
     decoder_generation: Arc<AtomicU64>,
     active_stream_ticket: Arc<RwLock<Option<ActiveStreamTicket>>>,
+    cover_task: Arc<RwLock<tokio_util::sync::CancellationToken>>,
 }
 
 impl CloudPlayback {
@@ -195,6 +196,7 @@ impl CloudPlayback {
             listening_generation: Arc::new(AtomicU64::new(0)),
             decoder_generation: Arc::new(AtomicU64::new(0)),
             active_stream_ticket: Arc::new(RwLock::new(None)),
+            cover_task: Arc::default(),
         }
     }
 
@@ -463,28 +465,45 @@ impl CloudPlayback {
         if cancellation.is_cancelled() || self.cloud.status().generation != generation {
             return Err(AppError::network_msg("网易云排队请求已取消"));
         }
-        let mut by_id: HashMap<i64, Song> = songs.into_iter().map(|song| (song.id, song)).collect();
-        let tracks = song_ids
+        let by_id: HashMap<i64, Song> = songs.into_iter().map(|song| (song.id, song)).collect();
+        let tracks: Vec<Arc<TrackSummary>> = song_ids
             .iter()
-            .filter_map(|id| by_id.remove(id))
+            .filter_map(|id| by_id.get(id).cloned())
             .map(|song| {
                 let liked = self.cloud.cached_is_liked(song.id).unwrap_or(false);
                 Arc::new(track_summary(song, None, liked))
             })
             .collect();
+        let _exec = self.player_state.lock_exec();
+        let session = self.cloud.status();
+        let owner = session.account.map(|account| (account.id, session.generation));
         with_state_emit(&self.player_state, &self.sinks, |state| {
-            if self.queue_generation() != queue_generation || cancellation.is_cancelled() {
-                return;
+            if self.queue_generation() != queue_generation
+                || cancellation.is_cancelled()
+                || session.generation != generation
+            {
+                return Ok(());
             }
             if roaming
                 && ((state.status == PlaybackStatus::Stopped && !self.is_queue_track_loading())
                     || state.source.as_ref().is_none_or(|track| !track.file_path.is_empty()))
             {
-                return;
+                return Ok(());
             }
-            queue_cloud_tracks(&mut state.queue, tracks, play_next);
-        });
-        Ok(())
+            if !state.accepts_queue_source(true) {
+                return Err(AppError::Queue("请先切换到网易云队列，或使用点播".into()));
+            }
+            if state.cloud_queue_owner != owner
+                && (state.cloud_queue_owner.is_some() || !state.queue.is_empty())
+            {
+                return Err(AppError::Queue("账号已变更，请重新加载队列".into()));
+            }
+            if !tracks.is_empty() {
+                state.cloud_queue_owner = owner;
+                queue_cloud_tracks(&mut state.queue, tracks, play_next);
+            }
+            Ok(())
+        })
     }
 
     /// Build the cloud queue in the supplied list order and start the selected song. Existing
@@ -549,10 +568,10 @@ impl CloudPlayback {
         if self.cloud.cached_is_liked(selected_song_id).is_none() {
             let _ = self.cloud.liked_ids().await;
         }
-        let mut by_id: HashMap<i64, Song> = songs.into_iter().map(|song| (song.id, song)).collect();
+        let by_id: HashMap<i64, Song> = songs.into_iter().map(|song| (song.id, song)).collect();
         let tracks: Vec<Arc<TrackSummary>> = song_ids
             .iter()
-            .filter_map(|id| by_id.remove(id))
+            .filter_map(|id| by_id.get(id).cloned())
             .map(|song| {
                 let liked = self.cloud.cached_is_liked(song.id).unwrap_or(false);
                 Arc::new(track_summary(song, None, liked))
@@ -796,6 +815,7 @@ impl CloudPlayback {
 
     /// Caller holds the playback execution lock.
     fn clear_remote_playback(&self) {
+        self.cover_task.read().cancel();
         self.queue_generation.fetch_add(1, Ordering::AcqRel);
         let cloud_active =
             lock_state(&self.player_state).source.as_ref().is_some_and(|t| t.file_path.is_empty());
@@ -814,7 +834,12 @@ impl CloudPlayback {
                 })
                 .collect();
             state.queue.remove_batch(&indices);
-            if !indices.is_empty() {
+            state.standalone_cloud = false;
+            if !indices.is_empty()
+                || state.temporary.as_ref().is_some_and(|temp| {
+                    temp.anchor.as_ref().is_some_and(|track| track.file_path.is_empty())
+                })
+            {
                 // A local one-off may still hold a foreign anchor and successors.
                 state.temporary = None;
             }
@@ -1311,6 +1336,7 @@ impl CloudPlayback {
                 match request.queue_update {
                     QueueUpdate::Clear => {
                         state.queue.clear();
+                        state.standalone_cloud = true;
                         state.cloud_queue_owner = owner;
                         state.temporary = None;
                     }
@@ -1335,6 +1361,9 @@ impl CloudPlayback {
                 state.position_ms = position_ms.min(duration_ms.saturating_sub(500));
             });
         }
+        if started {
+            self.cover_task.read().cancel();
+        }
         if started
             && should_fetch_cover
             && let Some(url) = cover_url
@@ -1353,10 +1382,32 @@ impl CloudPlayback {
         let engine = self.engine.clone();
         let player_state = self.player_state.clone();
         let sinks = self.sinks.clone();
+        let cancel = self.cloud.account_tasks_token().child_token();
+        *self.cover_task.write() = cancel.clone();
+        let mut updates = sinks.view_model.subscribe();
         tokio::spawn(async move {
-            let Some(path) = download_cover(&http, &url, &artwork_dir).await else { return };
-            let _exec = player_state.lock_exec();
             if !engine.is_playback_request_current(generation) {
+                return;
+            }
+            // A local handoff does not go through CloudPlayback. Observe its
+            // publication too, without restarting the download on position ticks.
+            let download = download_cover(&http, &url, &artwork_dir, &engine, generation);
+            tokio::pin!(download);
+            let path = loop {
+                tokio::select! {
+                    biased;
+                    () = cancel.cancelled() => return,
+                    changed = updates.changed() => {
+                        if changed.is_err() || !engine.is_playback_request_current(generation) {
+                            return;
+                        }
+                    }
+                    result = &mut download => break result,
+                }
+            };
+            let Some(path) = path else { return };
+            let _exec = player_state.lock_exec();
+            if cancel.is_cancelled() || !engine.is_playback_request_current(generation) {
                 return;
             }
             with_state_emit(&player_state, &sinks, |state| {
@@ -1727,6 +1778,8 @@ async fn download_cover(
     http: &reqwest::Client,
     url: &str,
     dir: &std::path::Path,
+    engine: &PlaybackEngine,
+    generation: u64,
 ) -> Option<String> {
     let bytes = tokio::time::timeout(
         Duration::from_secs(30),
@@ -1734,6 +1787,9 @@ async fn download_cover(
     )
     .await
     .ok()??;
+    if !engine.is_playback_request_current(generation) {
+        return None;
+    }
     let dir = dir.to_path_buf();
     tokio::task::spawn_blocking(move || {
         netodia_artwork::media::image::artwork::store_image(&bytes, "jpg", &dir)

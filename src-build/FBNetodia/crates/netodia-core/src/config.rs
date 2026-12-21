@@ -194,6 +194,12 @@ impl Paths {
     #[must_use]
     pub fn with_imported_library(mut self) -> Self {
         let profile = self.data_dir.join(IMPORTED_PROFILE);
+        // Earlier imports kept queue.json in the root. Preserve that layout
+        // unless the import published a validated queue in its own directory.
+        let queue = profile.join("queue.json");
+        if queue.is_file() {
+            self.queue_path = queue;
+        }
         self.db_path = profile.join("netodia.db");
         self.settings_path = profile.join("settings.json");
         self

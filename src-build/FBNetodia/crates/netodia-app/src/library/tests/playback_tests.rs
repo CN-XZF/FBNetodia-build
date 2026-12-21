@@ -499,3 +499,9 @@ async fn a_missing_local_selection_keeps_the_cloud_queue_even_if_the_next_file_p
     assert!(state.cloud_stream.is_none());
     Ok(())
 }
+
+#[test]
+fn a_selected_duplicate_keeps_its_occurrence_after_an_earlier_missing_row() {
+    let rows = [2, 3, 2].into_iter().map(|id| make_summary(id, 180_000)).collect::<Vec<_>>();
+    assert_eq!(resolve_start_slot(&[1, 2, 3, 2], &rows, Some(3)), Some(2));
+}

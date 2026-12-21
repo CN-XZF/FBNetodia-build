@@ -60,6 +60,8 @@ pub struct PlayerState {
     pub cloud_queue_owner: Option<(i64, u64)>,
     /// The source on deck is a one-off selection. The regular queue remains seated.
     pub temporary: Option<TemporaryPlayback>,
+    /// Only a direct cloud single may be synthesized as a queue at save time.
+    pub standalone_cloud: bool,
     pub position_ms: u64,
     pub duration_ms: u64,
     pub volume: u32,
@@ -96,11 +98,14 @@ impl TemporaryPlayback {
         if self.successors.is_empty() {
             return None;
         }
-        let candidates: std::collections::HashSet<_> =
-            self.successors.iter().map(Arc::as_ptr).collect();
-        queue.play_order.iter().position(|index| {
-            queue.tracks.get(*index).is_some_and(|track| candidates.contains(&Arc::as_ptr(track)))
-        })
+        // Preserve the return order across a wrap or a rearranged queue.
+        let slots: std::collections::HashMap<_, _> = queue
+            .play_order
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, index)| Some((Arc::as_ptr(queue.tracks.get(*index)?), slot)))
+            .collect();
+        self.successors.iter().find_map(|track| slots.get(&Arc::as_ptr(track)).copied())
     }
 }
 
@@ -112,6 +117,7 @@ impl Default for PlayerState {
             cloud_stream: None,
             cloud_queue_owner: None,
             temporary: None,
+            standalone_cloud: false,
             position_ms: 0,
             duration_ms: 0,
             volume: 100,
@@ -167,6 +173,17 @@ impl PlayerStateHandle {
 }
 
 impl PlayerState {
+    /// Edits target the regular queue, even when a one-off is on the deck.
+    pub fn accepts_queue_source(&self, online: bool) -> bool {
+        if !self.queue.is_empty() {
+            return self.queue.tracks.iter().all(|track| track.file_path.is_empty() == online);
+        }
+        if let Some(temp) = &self.temporary {
+            return temp.anchor.as_ref().is_none_or(|t| t.file_path.is_empty() == online);
+        }
+        self.current_track().is_none_or(|t| t.file_path.is_empty() == online)
+    }
+
     pub fn mark_temporary(&mut self, online_owner: Option<(i64, u64)>) {
         if let Some(temporary) = &mut self.temporary {
             temporary.online_owner = online_owner;
@@ -230,6 +247,9 @@ where
     let mut guard = lock_state(state);
     let queue_version_before = guard.queue.version;
     let result = f(&mut guard);
+    if !guard.queue.is_empty() {
+        guard.standalone_cloud = false;
+    }
     let status = guard.status;
     // Sync atomic mirror for lock-free status checks (e.g., playback monitor)
     state.status_atomic.store(status as u8, Ordering::Relaxed);

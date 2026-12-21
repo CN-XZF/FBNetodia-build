@@ -391,6 +391,9 @@ pub fn continue_source(
         let wanted = state.clone();
         let save =
             tokio::task::spawn_blocking(move || playback_profiles::save_current(&wanted)).await;
+        if !state.engine.is_playback_request_current(generation) {
+            return Superseded;
+        }
         if !matches!(save, Ok(Ok(()))) {
             return Failed(PlaybackFailure::LibraryUnavailable);
         }

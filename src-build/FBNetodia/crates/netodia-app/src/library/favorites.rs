@@ -51,7 +51,7 @@ impl FavoriteWrite {
     async fn toggle_current(&self) -> Result<Option<(i64, bool)>, AppError> {
         let Some((id, new_fav)) = ({
             let g = lock_state(&self.player_state);
-            g.current_track().map(|t| (t.id, !t.is_favorite))
+            g.current_track().filter(|t| !t.file_path.is_empty()).map(|t| (t.id, !t.is_favorite))
         }) else {
             return Ok(None);
         };
@@ -63,6 +63,7 @@ impl FavoriteWrite {
             // Guard against a track change between the id read above and here: only
             // flip the cached flag if `current_track` is still the track we wrote.
             if let Some(track) = s.current_track_mut()
+                && !track.file_path.is_empty()
                 && track.id == id
             {
                 Arc::make_mut(track).is_favorite = new_fav;

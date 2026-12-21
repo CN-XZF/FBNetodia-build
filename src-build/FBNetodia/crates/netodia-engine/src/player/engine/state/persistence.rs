@@ -15,23 +15,37 @@ impl PlayerState {
         // Cloud IDs are not local database row IDs. Persisting them into the local queue would
         // restore unrelated files when a local track happens to share the same numeric ID.
         let has_external_track = self.queue.tracks.iter().any(|track| track.file_path.is_empty());
-        let queue = if has_external_track {
+        let mut queue = if has_external_track {
             PersistableQueue { track_ids: Vec::new(), current_index: -1 }
         } else {
             self.queue.to_persistable()
         };
         let mut playlist_tracks: Vec<TrackSummary> =
             self.queue.tracks_in_play_order().iter().map(|track| (**track).clone()).collect();
-        let current_index = current_index_to_i32(self.queue.current_index);
-        let current_position_ms = self.source.as_ref().and_then(|source| {
-            self.queue
-                .get_current()
-                .filter(|queued| {
-                    queued.id == source.id
-                        && queued.file_path.is_empty() == source.file_path.is_empty()
-                })
-                .map(|_| self.position_ms)
-        });
+        // A one-off owns the deck, never the original queue's resume position.
+        let (slot, current_position_ms) = if let Some(temp) = &self.temporary {
+            if temp.anchored_to(&self.queue) {
+                (self.queue.current_index, Some(temp.origin_position_ms))
+            } else {
+                let next = temp.successor_index(&self.queue);
+                (next, next.map(|_| 0))
+            }
+        } else {
+            let position = self.source.as_ref().and_then(|source| {
+                self.queue
+                    .get_current()
+                    .filter(|queued| {
+                        queued.id == source.id
+                            && queued.file_path.is_empty() == source.file_path.is_empty()
+                    })
+                    .map(|_| self.position_ms)
+            });
+            (self.queue.current_index, position)
+        };
+        let current_index = current_index_to_i32(slot);
+        if !has_external_track {
+            queue.current_index = current_index;
+        }
         if let (Some(index), Some(position_ms)) =
             (usize::try_from(current_index).ok(), current_position_ms)
             && let Some(track) = playlist_tracks.get_mut(index)

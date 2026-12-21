@@ -11,7 +11,6 @@ use super::NAV_SEARCH;
 use crate::ui::albums::AlbumsUi;
 use crate::ui::artists::ArtistsUi;
 use crate::ui::callbacks::cross_tab_nav;
-use crate::ui::callbacks::macros::wire_row_flag;
 use crate::ui::callbacks::track_list::{wire_queue_actions, wire_toggle_column};
 use crate::ui::callbacks::{collect_track_ids, next_sort, persist_view_sort};
 use crate::ui::search::{self as search_ui_mod, SearchUi, apply, fetch};
@@ -156,20 +155,46 @@ fn wire_cloud_rows(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) 
 /// without the patch the pip never moves and the next click recomputes the same `!false`
 /// and re-sends a value the database already holds.
 fn wire_row_flags(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) {
-    let g = ui.global::<Search>();
+    use std::sync::atomic::Ordering;
     let weak = ui.as_weak();
-    {
-        let su = search_ui.clone();
-        wire_row_flag!(g, on_toggle_row_favorite, state, "search::set_favorite",
-        library::favorites::set_favorite, collect_track_ids,
-        captures: [weak, su],
-        after: |id_vec, fav| {
-            for id in &id_vec {
-                su.flip_favorite(*id, fav);
-                apply::apply_row_favorite(&weak, *id, fav);
+    let su = search_ui.clone();
+    let state = state.clone();
+    ui.global::<Search>().on_toggle_row_favorite(move |ids, fav| {
+        let Some(ui) = weak.upgrade() else { return };
+        if ui.global::<Search>().get_source_filter() != 1 {
+            return;
+        }
+        let request = su.fetch_token.load(Ordering::Acquire);
+        let ids = collect_track_ids(&ids);
+        if ids.is_empty()
+            || !su.state().last_results.lock().as_ref().is_some_and(|results| {
+                ids.iter()
+                    .all(|id| results.tracks.iter().any(|t| t.id == *id && !t.file_path.is_empty()))
+            })
+        {
+            return;
+        }
+        let weak = weak.clone();
+        let su = su.clone();
+        let s = state.clone();
+        state.runtime.spawn(async move {
+            if let Err(error) = library::favorites::set_favorite(&s, ids.clone(), fav).await {
+                log::warn!("search::set_favorite: {}", netodia_core::error::describe(&error));
+                return;
             }
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                if ui.global::<Search>().get_source_filter() != 1
+                    || su.fetch_token.load(Ordering::Acquire) != request
+                {
+                    return;
+                }
+                for id in ids {
+                    su.flip_favorite(id, fav);
+                    apply::apply_row_favorite(&ui, id, fav);
+                }
+            });
         });
-    }
+    });
 }
 
 fn wire_sort(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) {

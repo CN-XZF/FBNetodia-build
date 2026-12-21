@@ -24,11 +24,14 @@ pub(in crate::ui) fn wire_queue_actions<G: TrackListActions + TrackListColumnSta
                 return;
             }
             let s = s.clone();
-            spawn_logged!(
-                s,
-                format_args!("{}::play_next", G::VIEW_ID),
-                library::queue::queue_play_next_many(&s, id_vec)
-            );
+            s.runtime.clone().spawn(async move {
+                if let Err(error) = library::queue::queue_play_next_many(&s, id_vec).await {
+                    netodia_core::utils::toast::notify(
+                        netodia_core::utils::toast::ToastKind::OperationFailed,
+                        netodia_core::error::describe(&error),
+                    );
+                }
+            });
         });
     }
     {
@@ -39,11 +42,14 @@ pub(in crate::ui) fn wire_queue_actions<G: TrackListActions + TrackListColumnSta
                 return;
             }
             let s = s.clone();
-            spawn_logged!(
-                s,
-                format_args!("{}::add_to_queue", G::VIEW_ID),
-                library::queue::queue_add_tracks(&s, id_vec)
-            );
+            s.runtime.clone().spawn(async move {
+                if let Err(error) = library::queue::queue_add_tracks(&s, id_vec).await {
+                    netodia_core::utils::toast::notify(
+                        netodia_core::utils::toast::ToastKind::OperationFailed,
+                        netodia_core::error::describe(&error),
+                    );
+                }
+            });
         });
     }
 }

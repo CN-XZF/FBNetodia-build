@@ -159,7 +159,9 @@ fn fill_staging(
         return Ok(false);
     }
     runtime.block_on(legacy_import::verify(db))?;
-    let old = settings::read_settings(&Paths::rooted_at(source.to_path_buf()))?;
+    let legacy = Paths::rooted_at(source.to_path_buf());
+    runtime.block_on(netodia_app::library::queue::import_legacy_queue(db, &legacy, staged))?;
+    let old = settings::read_settings(&legacy)?;
     settings::mutate_settings(staged, |new| {
         new.volume = old.volume;
         new.ui_scale_percent = old.ui_scale_percent;

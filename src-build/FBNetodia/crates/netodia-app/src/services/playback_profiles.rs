@@ -139,108 +139,100 @@ pub fn read(paths: &Paths, source: ResumeSource) -> Option<ProfilePlayback> {
 pub fn save_current(state: &AppState) -> AppResult<()> {
     let _save = SAVE_LOCK.lock();
     let saved_source = startup_source(&state.paths);
-    let session = state.cloud.status();
-    let live = session.account.map(|account| (account.id, session.generation));
-    let temporary = {
+    let (snapshot, temporary) = {
         let player = lock_state(&state.player_state);
-        player.temporary.as_ref().map(|temporary| {
-            let track = player.current_track()?;
-            // The origin was saved before the one-off was installed. A change
-            // that lost its anchor cannot be resumed using the older disk queue.
-            if !temporary
-                .anchor
-                .as_ref()
-                .zip(player.queue.get_current())
-                .is_some_and(|(anchor, current)| std::sync::Arc::ptr_eq(anchor, current))
-            {
-                return None;
-            }
-            let origin = if player.queue.tracks.iter().all(|track| !track.file_path.is_empty()) {
-                ResumeSource::Local
-            } else if live.is_some() && player.cloud_queue_owner == live {
-                ResumeSource::NetEase(live?.0)
-            } else {
-                return None;
-            };
-            let owner = if track.file_path.is_empty() {
-                if temporary.online_owner != live {
-                    return None;
-                }
-                ResumeSource::NetEase(live?.0)
-            } else {
-                origin
-            };
-            (saved_source == origin).then(|| TemporaryTrack {
-                version: VERSION,
-                scope: TemporaryScope { origin, owner },
-                track: track.as_ref().clone(),
-                position_ms: player.position_ms,
-                volume: player.volume.min(MAX_VOLUME),
-                muted: player.is_muted,
-            })
-        })
-    };
-    match temporary {
-        Some(Some(temporary)) => {
-            if let Some(path) = temporary_path(&state.paths, temporary.scope.owner) {
-                write_json_sync(&path, &temporary)?;
-                return write_json_sync(&temporary_marker(&state.paths), &temporary.scope);
-            }
-            return Ok(());
+        let session = state.cloud.status();
+        let live = session.account.map(|account| (account.id, session.generation));
+        if player.queue.is_empty() && player.standalone_cloud && player.temporary.is_some() {
+            // A direct single has no queue anchor. Keep its pre-request snapshot.
+            drop(player);
+            return remove_temporary_marker(&state.paths);
         }
-        Some(None) => return remove_temporary_marker(&state.paths),
-        None => {}
-    }
-    let snapshot = {
-        let player = lock_state(&state.player_state);
-        if player.temporary.is_some() {
-            return Ok(());
+        let queued_cloud = player.queue.tracks.iter().any(|t| t.file_path.is_empty());
+        let queued_local = player.queue.tracks.iter().any(|t| !t.file_path.is_empty());
+        if queued_cloud && queued_local {
+            return Err(netodia_core::error::AppError::Queue("无法保存混合来源队列".into()));
         }
-        let online = player.queue.tracks.iter().any(|track| track.file_path.is_empty())
-            || player.source.as_ref().is_some_and(|track| track.file_path.is_empty());
-        let local = player.queue.tracks.iter().any(|track| !track.file_path.is_empty())
-            || player.source.as_ref().is_some_and(|track| !track.file_path.is_empty());
-        if online && local {
-            return Ok(());
-        }
-        let source = if online {
-            let session = state.cloud.status();
-            match (player.cloud_queue_owner, session.account) {
-                (Some((id, generation)), Some(account))
-                    if id == account.id && generation == session.generation =>
-                {
-                    ResumeSource::NetEase(id)
-                }
+        // Only use the deck as a source hint outside temporary playback.
+        let deck = player.current_track().filter(|_| player.temporary.is_none());
+        let source = if queued_cloud
+            || (!queued_local
+                && (player.cloud_queue_owner.is_some()
+                    || deck.is_some_and(|track| track.file_path.is_empty())))
+        {
+            match player.cloud_queue_owner {
+                Some(owner) if Some(owner) == live => ResumeSource::NetEase(owner.0),
                 _ => ResumeSource::Unavailable,
             }
-        } else if local || saved_source == ResumeSource::Local {
+        } else if queued_local || saved_source == ResumeSource::Local {
             ResumeSource::Local
         } else {
-            // While a saved online session is awaiting verification, there may
-            // be no live queue at all. Keep the last valid snapshot in that case.
+            // An empty player may still be waiting for account verification.
             return Ok(());
         };
         let mut playback = player.to_persisted();
-        if playback.playlist_tracks.is_empty()
-            && let Some(track) = player.current_track()
+        if player.standalone_cloud
+            && playback.playlist_tracks.is_empty()
+            && let Some(track) = deck.filter(|track| track.file_path.is_empty())
         {
             playback.playlist_tracks.push(track.as_ref().clone());
             playback.playlist_current_index = 0;
             playback.current_position_ms = Some(player.position_ms);
         }
-        ProfilePlayback {
+        let temporary = player.temporary.as_ref().and_then(|temp| {
+            let track = player.current_track()?;
+            if source == ResumeSource::Unavailable
+                || !std::sync::Arc::ptr_eq(temp.anchor.as_ref()?, player.queue.get_current()?)
+            {
+                return None;
+            }
+            let owner = if track.file_path.is_empty() {
+                if temp.online_owner != live {
+                    return None;
+                }
+                ResumeSource::NetEase(live?.0)
+            } else {
+                source
+            };
+            Some(TemporaryTrack {
+                version: VERSION,
+                scope: TemporaryScope { origin: source, owner },
+                track: track.as_ref().clone(),
+                position_ms: player.position_ms,
+                volume: player.volume.min(MAX_VOLUME),
+                muted: player.is_muted,
+            })
+        });
+        let snapshot = ProfilePlayback {
             version: VERSION,
             source,
             volume: player.volume.min(MAX_VOLUME),
             muted: player.is_muted,
             playback,
-        }
+        };
+        (snapshot, temporary)
     };
+    if temporary.is_none() {
+        remove_temporary_marker(&state.paths)?;
+    }
     write(&state.paths, &snapshot)?;
+    if snapshot.source == ResumeSource::Local
+        && snapshot.playback.playlist_tracks.is_empty()
+        && state.paths.queue_path.is_file()
+    {
+        // Tombstone the rollback file too, so an older queue cannot reappear.
+        write_json_sync(&state.paths.queue_path, &snapshot.playback)?;
+    }
     if load::<ResumeSource>(&active_path(&state.paths)) != Some(snapshot.source) {
         write_json_sync(&active_path(&state.paths), &snapshot.source)?;
     }
-    remove_temporary_marker(&state.paths)
+    if let Some(saved) = temporary
+        && let Some(path) = temporary_path(&state.paths, saved.scope.owner)
+    {
+        write_json_sync(&path, &saved)?;
+        write_json_sync(&temporary_marker(&state.paths), &saved.scope)?;
+    }
+    Ok(())
 }
 
 fn remove_temporary_marker(paths: &Paths) -> AppResult<()> {

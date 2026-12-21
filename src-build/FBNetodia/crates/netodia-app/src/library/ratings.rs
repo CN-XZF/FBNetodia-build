@@ -60,7 +60,7 @@ pub async fn set_current_rating(
     let rating = clamp_rating(rating);
     let Some(id) = ({
         let g = lock_state(&state.player_state);
-        g.current_track().map(|t| t.id)
+        g.current_track().filter(|t| !t.file_path.is_empty()).map(|t| t.id)
     }) else {
         return Ok(None);
     };
@@ -73,6 +73,7 @@ pub async fn set_current_rating(
         // Guard against a track change between the id read above and here: only
         // flip the cached rating if `current_track` is still the track we wrote.
         if let Some(track) = s.current_track_mut()
+            && !track.file_path.is_empty()
             && track.id == id
         {
             Arc::make_mut(track).rating = rating;

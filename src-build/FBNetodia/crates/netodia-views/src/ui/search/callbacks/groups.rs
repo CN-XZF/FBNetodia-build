@@ -330,12 +330,22 @@ impl Groups {
                 self.report(flagship::play_once(&self.state, &live, &track.key));
             }
         } else {
-            self.report(flagship::play_search_group(
-                &self.state,
-                &active.request,
-                &group.result,
-                None,
-            ));
+            let mut ordered = group.result.clone();
+            if let Some(details) = &group.details
+                && let SearchGroupState::Ready { tracks, .. } = &mut ordered.state
+            {
+                let sort = self.search.state().sort.lock().clone();
+                let positions: std::collections::HashMap<_, _> =
+                    apply::ordered_tracks(&details.tracks, &sort)
+                        .into_iter()
+                        .enumerate()
+                        .map(|(index, row)| (row.id.to_string(), index))
+                        .collect();
+                tracks.sort_by_key(|track| {
+                    positions.get(&track.key.original).copied().unwrap_or(usize::MAX)
+                });
+            }
+            self.report(flagship::play_search_group(&self.state, &active.request, &ordered, None));
         }
     }
 

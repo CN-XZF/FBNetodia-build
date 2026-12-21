@@ -91,3 +91,21 @@ async fn a_queue_with_nothing_missing_publishes_nothing() -> Result<(), AppError
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn deleting_the_anchor_leaves_the_one_off_playing_until_next() -> AppResult<()> {
+    let (fx, ids) = playing(3).await?;
+    {
+        let mut s = lock_state(&fx.ctx.player_state);
+        s.mark_temporary(None);
+        s.source = Some(s.queue.tracks[2].clone());
+    }
+    delete_row(&fx, ids[0]).await?;
+    reconcile_once(&fx.ctx.db, &fx.ctx.player_state, &fx.ctx.sinks, &fx.ctx.engine).await?;
+    let mut s = lock_state(&fx.ctx.player_state);
+    assert_eq!(s.current_track().map(|t| t.id), Some(ids[2]));
+    drop(s.build_next_actions());
+    assert_eq!(s.current_track().map(|t| t.id), Some(ids[1]));
+    assert!(s.temporary.is_none());
+    Ok(())
+}

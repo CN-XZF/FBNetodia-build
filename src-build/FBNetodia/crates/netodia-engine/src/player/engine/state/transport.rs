@@ -232,6 +232,10 @@ impl PlayerState {
                 self.restore_paused(was_paused, &mut actions);
                 return actions;
             }
+            if !anchored && self.queue.current_index.take().is_some() {
+                // Removal clamps the UI cursor to a neighbour. It is not a resume point.
+                self.queue.version = self.queue.version.wrapping_add(1);
+            }
         }
         self.source = None;
         self.duration_ms = 0;
