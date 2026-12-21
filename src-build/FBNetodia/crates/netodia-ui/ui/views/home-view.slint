@@ -3,6 +3,7 @@ import { CloudAccount } from "../settings.slint";
 import { Nav, NavEnterFrom } from "../globals/nav.slint";
 import { Playlists } from "../globals/playlists.slint";
 import { MaterialIcon } from "../components/material-icon.slint";
+import { OverlayScrollbar } from "../components/overlay-scrollbar.slint";
 import { ScrollView } from "../components/touch-scroll-view.slint";
 
 component HomeRow inherits Rectangle {
@@ -57,7 +58,7 @@ component HomeRow inherits Rectangle {
 
 export component HomeView inherits Rectangle {
     function visit(section: int) {
-        Nav.pending-enter-from = NavEnterFrom.right;
+        Nav.pending-enter-from = NavEnterFrom.above;
         Nav.selected-index = section;
         Nav.persist-selected-index(section);
     }
@@ -68,10 +69,12 @@ export component HomeView inherits Rectangle {
         if (id != "") { Playlists.open-playlist(id); }
     }
 
-    ScrollView {
+    sv := ScrollView {
+        vertical-scrollbar-policy: always-off;
         horizontal-scrollbar-policy: always-off;
         VerticalLayout {
             padding: Theme.pad-lg;
+            padding-right: Theme.pad-lg + Theme.scrollbar-slot;
             spacing: Theme.pad-xs;
             alignment: start;
             Text {
@@ -120,5 +123,16 @@ export component HomeView inherits Rectangle {
                 activate => { if (CloudAccount.logged-in) { root.playlists(2, ""); } }
             }
         }
+    }
+    OverlayScrollbar {
+        horizontal: false;
+        x: parent.width - self.width;
+        y: 0px;
+        width: Theme.scrollbar-slot;
+        height: parent.height;
+        visible-size: sv.visible-height;
+        content-size: sv.viewport-height;
+        offset: -sv.viewport-y;
+        scroll-to(o) => { sv.viewport-y = -o; }
     }
 }

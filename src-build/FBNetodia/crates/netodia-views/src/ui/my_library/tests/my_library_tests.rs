@@ -1060,9 +1060,8 @@ fn a_history_walk_lands_the_tab_beside_the_detail_id() {
         );
     }
     assert!(
-        deferred.contains(
-            "spawn_open_detail(state, ui, target.section, target.tab, id, direction, Some(pending))"
-        ),
+        deferred
+            .contains("spawn_open_detail(state, ui, target, direction, Some(pending), revision)"),
         "the deferred arm must hand its `PendingNav` to `spawn_open_detail`, which is the \
          only thing that can put it in the same tick as the id",
     );
@@ -1085,6 +1084,9 @@ fn a_history_walk_lands_the_tab_beside_the_detail_id() {
         .split_once("fn spawn_open_detail(")
         .and_then(|(_, rest)| rest.split_once("\n}\n"))
         .map_or("", |(body, _)| body);
+    assert!(dispatch.contains("let Some(id) = expected.detail_id"));
+    assert!(dispatch.contains("let tab = expected.tab;"));
+    assert!(dispatch.contains("ReplayOpen { revision, expected, pending,"));
     assert_eq!(
         dispatch.matches("spawn_open(state, handle,").count(),
         WALKABLE_DETAILS,

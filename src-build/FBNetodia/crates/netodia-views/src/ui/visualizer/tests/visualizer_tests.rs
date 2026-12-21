@@ -216,7 +216,7 @@ fn the_strip_stops_ticking_for_a_window_the_os_calls_hidden() {
     // freeze the drawing mid-shape instead of letting it fall.
     assert!(
         STRIP.contains(
-            "running: (Player.vm.is_playing && Visualizer.window-shown) || !Visualizer.idle;"
+            "running: Visualizer.window-shown && (Player.vm.is_playing || !Visualizer.idle);"
         ),
         "the strip's Timer no longer gates on Visualizer.window-shown"
     );

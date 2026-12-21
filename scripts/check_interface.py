@@ -47,6 +47,39 @@ def check_catalogs(sources):
     print(f"{len(sources)} UI files, {len(master)} keys, {len(locales)} locales")
 
 
+def check_navigation_and_scrollers(sources):
+    # Mirror the Windows suite's nav_transition and scrollbars source checks.
+    mark = "Nav.pending-enter-from = NavEnterFrom.above;"
+    mounts = 0
+    for path, source in sources.items():
+        code = [line.split("//", 1)[0].strip() for line in source.splitlines()]
+        code = [line for line in code if line]
+        for i, line in enumerate(code):
+            if re.match(r"Nav\.(?:selected-index|now-playing-open)\s*=(?!=|\s*true;)", line):
+                assert mark in code[max(0, i - 3):i], (path, line)
+                mounts += 1
+        if path.name == "touch-scroll-view.slint":
+            continue
+        text = "\n".join(code)
+        for match in re.finditer(r"\b(?:ListView|ScrollView)\s*\{", text):
+            assert "touch-scroll-view.slint" in text, path
+            depth = 1
+            body = []
+            for char in text[match.end():]:
+                if char == "{":
+                    depth += 1
+                elif char == "}":
+                    depth -= 1
+                elif depth == 1:
+                    body.append(char)
+                if depth == 0:
+                    break
+            for axis in ("horizontal", "vertical"):
+                assert re.search(rf"{axis}-scrollbar-policy:\s*always-off;", "".join(body)), (path, axis)
+    assert mounts >= 9, mounts
+    print(f"{mounts} navigation writes and shared scroller policies OK")
+
+
 def check_shell():
     player = read(UI / "layout/now-playing-bar.slint")
     menu = read(UI / "components/now-playing/overflow-menu.slint")
@@ -145,6 +178,7 @@ if __name__ == "__main__":
             if name != "std-widgets.slint":
                 assert (path.parent / name).is_file(), (path, name)
     check_catalogs(files)
+    check_navigation_and_scrollers(files)
     check_shell()
     check_track_interaction()
     check_now_playing()

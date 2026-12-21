@@ -47,7 +47,10 @@ export component DesktopToolbar inherits Rectangle {
                 clicked => {
                     if (Queue.open) { Queue.dismiss(); }
                     else if (CloudEntityDetail.open) { CloudEntityDetail.close(); }
-                    else if (Nav.now-playing-open) { Nav.now-playing-open = false; }
+                    else if (Nav.now-playing-open) {
+                        Nav.pending-enter-from = NavEnterFrom.above;
+                        Nav.now-playing-open = false;
+                    }
                     else { Nav.walk-history(true); }
                 }
             }

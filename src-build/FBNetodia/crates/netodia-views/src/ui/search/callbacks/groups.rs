@@ -238,15 +238,14 @@ impl Groups {
                 return;
             }
             if group.result.source != live {
-                group.result.source = live.clone();
+                group.result.source.clone_from(&live);
                 group.result.state = SearchGroupState::Loading;
                 group.details = None;
-                active
-                    .request
-                    .sources
-                    .iter_mut()
-                    .filter(|scope| index(scope) == which)
-                    .for_each(|scope| *scope = live.clone());
+                for scope in &mut active.request.sources {
+                    if index(scope) == which {
+                        scope.clone_from(&live);
+                    }
+                }
             }
             let token = group.token();
             if token.is_none() && matches!(group.result.state, SearchGroupState::Ready { .. }) {

@@ -1,5 +1,5 @@
 import { CloudAccount } from "../../settings.slint";
-import { Nav } from "../../globals/nav.slint";
+import { Nav, NavEnterFrom } from "../../globals/nav.slint";
 import { Playlists } from "../../globals/playlists.slint";
 import { Theme } from "../../theme.slint";
 import { SettingsPage } from "../../globals/settings-page.slint";
@@ -101,6 +101,7 @@ export component NeteaseAccountSection inherits Rectangle {
                         clicked => {
                             Playlists.category = 0;
                             Playlists.category-changed(0);
+                            Nav.pending-enter-from = NavEnterFrom.above;
                             Nav.selected-index = 3;
                             Nav.persist-selected-index(3);
                         }

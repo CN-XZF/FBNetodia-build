@@ -118,6 +118,7 @@ component SidebarItem inherits Rectangle {
             MyLibrary.tab-idx = root.library-tab;
             MyLibrary.tab-changed(root.library-tab);
         }
+        Nav.pending-enter-from = NavEnterFrom.above;
         Nav.selected-index = root.index;
         Nav.persist-selected-index(root.index);
     }

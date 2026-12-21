@@ -196,6 +196,7 @@ export component ShortcutScope inherits FocusScope {
                 return accept;
             }
             if (ev.text == "k" && !MiniPlayer.active && !root.queue-sheet-up) {
+                Nav.pending-enter-from = NavEnterFrom.above;
                 Nav.now-playing-open = false;
                 Nav.selected-index = 0;
                 Nav.persist-selected-index(0);
