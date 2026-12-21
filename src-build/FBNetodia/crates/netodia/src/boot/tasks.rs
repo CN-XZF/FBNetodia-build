@@ -49,7 +49,7 @@ pub fn spawn_background_tasks(
                             }
                             Ok(_) => {}
                             Err(error) => {
-                                log::warn!("Restore account playback: {}", describe(&error))
+                                log::warn!("Restore account playback: {}", describe(&error));
                             }
                         }
                     }
