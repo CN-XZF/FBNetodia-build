@@ -3092,91 +3092,91 @@ msgid "Website only. No in-app sign-in or sync."
 msgstr "Csak weboldal. Nincs alkalmazáson belüli bejelentkezés vagy szinkronizálás."
 
 msgid "Local music"
-msgstr ""
+msgstr "Helyi zene"
 
 msgid "Playlists"
-msgstr ""
+msgstr "Lejátszási listák"
 
 msgid "Search local music"
-msgstr ""
+msgstr "Helyi zene keresése"
 
 msgid "NetEase account changed. Search again."
-msgstr ""
+msgstr "A NetEase-fiók megváltozott. Keressen újra."
 
 msgid "Home"
-msgstr ""
+msgstr "Kezdőlap"
 
 msgid "Could not load library. Retry"
-msgstr ""
+msgstr "A könyvtár nem tölthető be. Újra"
 
 msgid "Browse local music"
-msgstr ""
+msgstr "Helyi zene tallózása"
 
 msgid "Frequent playlists"
-msgstr ""
+msgstr "Gyakori lejátszási listák"
 
 msgid "Startup page"
-msgstr ""
+msgstr "Induló oldal"
 
 msgid "Opening a file takes priority over this page."
-msgstr ""
+msgstr "A fájl megnyitása elsőbbséget élvez ezzel az oldallal szemben."
 
 msgid "Resume playback on startup"
-msgstr ""
+msgstr "Lejátszás folytatása indításkor"
 
 msgid "Leave off to restore your position paused."
-msgstr ""
+msgstr "Kikapcsolva a lejátszás a mentett helyen szünetel."
 
 msgid "Last page"
-msgstr ""
+msgstr "Legutóbbi oldal"
 
 msgid "All"
-msgstr ""
+msgstr "Összes"
 
 msgid "Continue local queue"
-msgstr ""
+msgstr "Helyi lejátszási sor folytatása"
 
 msgid "Continue NetEase queue"
-msgstr ""
+msgstr "NetEase lejátszási sor folytatása"
 
 msgid "Playing from {}"
-msgstr ""
+msgstr "Lejátszás innen: {}"
 
 msgid "Next: {}"
-msgstr ""
+msgstr "Következő: {}"
 
 msgid "No songs found"
-msgstr ""
+msgstr "Nincs találat"
 
 msgid "NetEase Music is available in its own search tab."
-msgstr ""
+msgstr "A NetEase Music külön keresőlapon érhető el."
 
 msgid "Play this group"
-msgstr ""
+msgstr "Csoport lejátszása"
 
 msgid "Signed out"
-msgstr ""
+msgstr "Kijelentkezve"
 
 msgid "Search, library and playback unavailable."
-msgstr ""
+msgstr "A keresés, a könyvtár és a lejátszás nem érhető el."
 
 msgid "Windows music service authorization pending."
-msgstr ""
+msgstr "A Windows zenei szolgáltatása engedélyre vár."
 
 msgid "Desktop library and playback authorization pending."
-msgstr ""
+msgstr "Az asztali könyvtár és a lejátszás engedélyre vár."
 
 msgid "Permission to combine services is pending."
-msgstr ""
+msgstr "A szolgáltatások egyesítése engedélyre vár."
 
 msgid "Music catalog authorization pending."
-msgstr ""
+msgstr "A zenei katalógus engedélyre vár."
 
 msgid "Syncing…"
-msgstr ""
+msgstr "Szinkronizálás…"
 
 msgid "Sync failed"
-msgstr ""
+msgstr "Sikertelen szinkronizálás"
 
 msgid "Playlist changed on NetEase. Refresh to review."
-msgstr ""
+msgstr "A lista megváltozott a NetEase felületén. Frissítse az áttekintéshez."

@@ -3072,91 +3072,91 @@ msgid "Website only. No in-app sign-in or sync."
 msgstr "Chỉ mở trang web. Không hỗ trợ đăng nhập hay đồng bộ trong ứng dụng."
 
 msgid "Local music"
-msgstr ""
+msgstr "Nhạc trên máy"
 
 msgid "Playlists"
-msgstr ""
+msgstr "Danh sách phát"
 
 msgid "Search local music"
-msgstr ""
+msgstr "Tìm nhạc trên máy"
 
 msgid "NetEase account changed. Search again."
-msgstr ""
+msgstr "Tài khoản NetEase đã thay đổi. Hãy tìm lại."
 
 msgid "Home"
-msgstr ""
+msgstr "Trang chủ"
 
 msgid "Could not load library. Retry"
-msgstr ""
+msgstr "Không tải được thư viện. Thử lại"
 
 msgid "Browse local music"
-msgstr ""
+msgstr "Duyệt nhạc trên máy"
 
 msgid "Frequent playlists"
-msgstr ""
+msgstr "Danh sách thường nghe"
 
 msgid "Startup page"
-msgstr ""
+msgstr "Trang khởi động"
 
 msgid "Opening a file takes priority over this page."
-msgstr ""
+msgstr "Việc mở tệp được ưu tiên hơn trang này."
 
 msgid "Resume playback on startup"
-msgstr ""
+msgstr "Tiếp tục phát khi khởi động"
 
 msgid "Leave off to restore your position paused."
-msgstr ""
+msgstr "Tắt để khôi phục vị trí ở trạng thái tạm dừng."
 
 msgid "Last page"
-msgstr ""
+msgstr "Trang cuối"
 
 msgid "All"
-msgstr ""
+msgstr "Tất cả"
 
 msgid "Continue local queue"
-msgstr ""
+msgstr "Tiếp tục hàng đợi trên máy"
 
 msgid "Continue NetEase queue"
-msgstr ""
+msgstr "Tiếp tục hàng đợi NetEase"
 
 msgid "Playing from {}"
-msgstr ""
+msgstr "Đang phát từ {}"
 
 msgid "Next: {}"
-msgstr ""
+msgstr "Tiếp theo: {}"
 
 msgid "No songs found"
-msgstr ""
+msgstr "Không tìm thấy bài hát"
 
 msgid "NetEase Music is available in its own search tab."
-msgstr ""
+msgstr "NetEase Music có thẻ tìm kiếm riêng."
 
 msgid "Play this group"
-msgstr ""
+msgstr "Phát nhóm này"
 
 msgid "Signed out"
-msgstr ""
+msgstr "Đã đăng xuất"
 
 msgid "Search, library and playback unavailable."
-msgstr ""
+msgstr "Không thể tìm kiếm, truy cập thư viện hay phát nhạc."
 
 msgid "Windows music service authorization pending."
-msgstr ""
+msgstr "Đang chờ cấp quyền cho dịch vụ nhạc Windows."
 
 msgid "Desktop library and playback authorization pending."
-msgstr ""
+msgstr "Đang chờ cấp quyền cho thư viện và phát nhạc trên máy tính."
 
 msgid "Permission to combine services is pending."
-msgstr ""
+msgstr "Đang chờ quyền kết hợp các dịch vụ."
 
 msgid "Music catalog authorization pending."
-msgstr ""
+msgstr "Đang chờ cấp quyền cho danh mục nhạc."
 
 msgid "Syncing…"
-msgstr ""
+msgstr "Đang đồng bộ…"
 
 msgid "Sync failed"
-msgstr ""
+msgstr "Đồng bộ thất bại"
 
 msgid "Playlist changed on NetEase. Refresh to review."
-msgstr ""
+msgstr "Danh sách phát trên NetEase đã thay đổi. Làm mới để xem lại."

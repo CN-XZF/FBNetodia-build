@@ -127,7 +127,7 @@ export component MyLibraryPlaylistsTab inherits Rectangle {
         rename-playlist(id) => { Dialog.open-rename-playlist(id, Playlists.row-name(id), Playlists.row-description(id)); }
         delete-playlists(ids) => { Dialog.open-delete-playlists(ids); }
         edit-playlist-rules(id) => { Dialog.open-edit-smart-rules(id); }
-        covers-generation: Playlists.covers-generation;
+        covers-generation: Playlists.local ? Playlists.covers-generation : Playlists.remote-artwork-revision;
         request-cover(p, g) => { Playlists.request-cover(p, g) }
     }
 

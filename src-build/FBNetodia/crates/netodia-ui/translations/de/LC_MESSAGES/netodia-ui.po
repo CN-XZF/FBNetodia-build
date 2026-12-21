@@ -3091,91 +3091,91 @@ msgid "Website only. No in-app sign-in or sync."
 msgstr "Nur Website. Keine Anmeldung oder Synchronisierung in der App."
 
 msgid "Local music"
-msgstr ""
+msgstr "Lokale Musik"
 
 msgid "Playlists"
-msgstr ""
+msgstr "Wiedergabelisten"
 
 msgid "Search local music"
-msgstr ""
+msgstr "Lokale Musik suchen"
 
 msgid "NetEase account changed. Search again."
-msgstr ""
+msgstr "NetEase-Konto gewechselt. Erneut suchen."
 
 msgid "Home"
-msgstr ""
+msgstr "Startseite"
 
 msgid "Could not load library. Retry"
-msgstr ""
+msgstr "Mediathek konnte nicht geladen werden. Erneut versuchen"
 
 msgid "Browse local music"
-msgstr ""
+msgstr "Lokale Musik durchsuchen"
 
 msgid "Frequent playlists"
-msgstr ""
+msgstr "Häufig genutzte Wiedergabelisten"
 
 msgid "Startup page"
-msgstr ""
+msgstr "Seite beim Start"
 
 msgid "Opening a file takes priority over this page."
-msgstr ""
+msgstr "Beim Öffnen einer Datei hat diese Vorrang."
 
 msgid "Resume playback on startup"
-msgstr ""
+msgstr "Wiedergabe beim Start fortsetzen"
 
 msgid "Leave off to restore your position paused."
-msgstr ""
+msgstr "Deaktiviert wird die letzte Position im pausierten Zustand wiederhergestellt."
 
 msgid "Last page"
-msgstr ""
+msgstr "Letzte Seite"
 
 msgid "All"
-msgstr ""
+msgstr "Alle"
 
 msgid "Continue local queue"
-msgstr ""
+msgstr "Lokale Warteschlange fortsetzen"
 
 msgid "Continue NetEase queue"
-msgstr ""
+msgstr "NetEase-Warteschlange fortsetzen"
 
 msgid "Playing from {}"
-msgstr ""
+msgstr "Wiedergabe aus {}"
 
 msgid "Next: {}"
-msgstr ""
+msgstr "Als Nächstes: {}"
 
 msgid "No songs found"
-msgstr ""
+msgstr "Keine Titel gefunden"
 
 msgid "NetEase Music is available in its own search tab."
-msgstr ""
+msgstr "NetEase Music hat einen eigenen Suchreiter."
 
 msgid "Play this group"
-msgstr ""
+msgstr "Diese Gruppe abspielen"
 
 msgid "Signed out"
-msgstr ""
+msgstr "Abgemeldet"
 
 msgid "Search, library and playback unavailable."
-msgstr ""
+msgstr "Suche, Mediathek und Wiedergabe nicht verfügbar."
 
 msgid "Windows music service authorization pending."
-msgstr ""
+msgstr "Freigabe für den Windows-Musikdienst steht aus."
 
 msgid "Desktop library and playback authorization pending."
-msgstr ""
+msgstr "Freigabe für Mediathek und Wiedergabe auf dem Desktop steht aus."
 
 msgid "Permission to combine services is pending."
-msgstr ""
+msgstr "Genehmigung zum Kombinieren von Diensten steht aus."
 
 msgid "Music catalog authorization pending."
-msgstr ""
+msgstr "Freigabe für den Musikkatalog steht aus."
 
 msgid "Syncing…"
-msgstr ""
+msgstr "Synchronisierung…"
 
 msgid "Sync failed"
-msgstr ""
+msgstr "Synchronisierung fehlgeschlagen"
 
 msgid "Playlist changed on NetEase. Refresh to review."
-msgstr ""
+msgstr "Wiedergabeliste auf NetEase geändert. Zum Prüfen aktualisieren."

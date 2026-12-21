@@ -3093,91 +3093,91 @@ msgid "Website only. No in-app sign-in or sync."
 msgstr "Μόνο ιστότοπος. Χωρίς σύνδεση ή συγχρονισμό στην εφαρμογή."
 
 msgid "Local music"
-msgstr ""
+msgstr "Τοπική μουσική"
 
 msgid "Playlists"
-msgstr ""
+msgstr "Λίστες αναπαραγωγής"
 
 msgid "Search local music"
-msgstr ""
+msgstr "Αναζήτηση τοπικής μουσικής"
 
 msgid "NetEase account changed. Search again."
-msgstr ""
+msgstr "Ο λογαριασμός NetEase άλλαξε. Αναζητήστε ξανά."
 
 msgid "Home"
-msgstr ""
+msgstr "Αρχική"
 
 msgid "Could not load library. Retry"
-msgstr ""
+msgstr "Αποτυχία φόρτωσης βιβλιοθήκης. Νέα προσπάθεια"
 
 msgid "Browse local music"
-msgstr ""
+msgstr "Περιήγηση στην τοπική μουσική"
 
 msgid "Frequent playlists"
-msgstr ""
+msgstr "Συχνές λίστες"
 
 msgid "Startup page"
-msgstr ""
+msgstr "Σελίδα εκκίνησης"
 
 msgid "Opening a file takes priority over this page."
-msgstr ""
+msgstr "Το άνοιγμα αρχείου έχει προτεραιότητα έναντι αυτής της σελίδας."
 
 msgid "Resume playback on startup"
-msgstr ""
+msgstr "Συνέχιση αναπαραγωγής κατά την εκκίνηση"
 
 msgid "Leave off to restore your position paused."
-msgstr ""
+msgstr "Απενεργοποιήστε για επαναφορά της θέσης σε παύση."
 
 msgid "Last page"
-msgstr ""
+msgstr "Τελευταία σελίδα"
 
 msgid "All"
-msgstr ""
+msgstr "Όλα"
 
 msgid "Continue local queue"
-msgstr ""
+msgstr "Συνέχιση τοπικής ουράς"
 
 msgid "Continue NetEase queue"
-msgstr ""
+msgstr "Συνέχιση ουράς NetEase"
 
 msgid "Playing from {}"
-msgstr ""
+msgstr "Αναπαραγωγή από {}"
 
 msgid "Next: {}"
-msgstr ""
+msgstr "Επόμενο: {}"
 
 msgid "No songs found"
-msgstr ""
+msgstr "Δεν βρέθηκαν τραγούδια"
 
 msgid "NetEase Music is available in its own search tab."
-msgstr ""
+msgstr "Το NetEase Music έχει δική του καρτέλα αναζήτησης."
 
 msgid "Play this group"
-msgstr ""
+msgstr "Αναπαραγωγή ομάδας"
 
 msgid "Signed out"
-msgstr ""
+msgstr "Αποσυνδεθήκατε"
 
 msgid "Search, library and playback unavailable."
-msgstr ""
+msgstr "Η αναζήτηση, η βιβλιοθήκη και η αναπαραγωγή δεν είναι διαθέσιμες."
 
 msgid "Windows music service authorization pending."
-msgstr ""
+msgstr "Εκκρεμεί άδεια για την υπηρεσία μουσικής Windows."
 
 msgid "Desktop library and playback authorization pending."
-msgstr ""
+msgstr "Εκκρεμεί άδεια για βιβλιοθήκη και αναπαραγωγή στον υπολογιστή."
 
 msgid "Permission to combine services is pending."
-msgstr ""
+msgstr "Εκκρεμεί άδεια συνδυασμού υπηρεσιών."
 
 msgid "Music catalog authorization pending."
-msgstr ""
+msgstr "Εκκρεμεί άδεια για τον κατάλογο μουσικής."
 
 msgid "Syncing…"
-msgstr ""
+msgstr "Συγχρονισμός…"
 
 msgid "Sync failed"
-msgstr ""
+msgstr "Αποτυχία συγχρονισμού"
 
 msgid "Playlist changed on NetEase. Refresh to review."
-msgstr ""
+msgstr "Η λίστα άλλαξε στο NetEase. Ανανεώστε για έλεγχο."

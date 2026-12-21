@@ -3072,91 +3072,91 @@ msgid "Website only. No in-app sign-in or sync."
 msgstr "Hanya situs web. Aplikasi tidak mendukung login atau sinkronisasi."
 
 msgid "Local music"
-msgstr ""
+msgstr "Musik lokal"
 
 msgid "Playlists"
-msgstr ""
+msgstr "Daftar putar"
 
 msgid "Search local music"
-msgstr ""
+msgstr "Cari musik lokal"
 
 msgid "NetEase account changed. Search again."
-msgstr ""
+msgstr "Akun NetEase berubah. Cari lagi."
 
 msgid "Home"
-msgstr ""
+msgstr "Beranda"
 
 msgid "Could not load library. Retry"
-msgstr ""
+msgstr "Pustaka gagal dimuat. Coba lagi"
 
 msgid "Browse local music"
-msgstr ""
+msgstr "Jelajahi musik lokal"
 
 msgid "Frequent playlists"
-msgstr ""
+msgstr "Daftar putar yang sering diputar"
 
 msgid "Startup page"
-msgstr ""
+msgstr "Halaman awal"
 
 msgid "Opening a file takes priority over this page."
-msgstr ""
+msgstr "Membuka berkas didahulukan dari halaman ini."
 
 msgid "Resume playback on startup"
-msgstr ""
+msgstr "Lanjutkan pemutaran saat aplikasi dibuka"
 
 msgid "Leave off to restore your position paused."
-msgstr ""
+msgstr "Nonaktifkan untuk memulihkan posisi dalam keadaan dijeda."
 
 msgid "Last page"
-msgstr ""
+msgstr "Halaman terakhir"
 
 msgid "All"
-msgstr ""
+msgstr "Semua"
 
 msgid "Continue local queue"
-msgstr ""
+msgstr "Lanjutkan antrean lokal"
 
 msgid "Continue NetEase queue"
-msgstr ""
+msgstr "Lanjutkan antrean NetEase"
 
 msgid "Playing from {}"
-msgstr ""
+msgstr "Memutar dari {}"
 
 msgid "Next: {}"
-msgstr ""
+msgstr "Berikutnya: {}"
 
 msgid "No songs found"
-msgstr ""
+msgstr "Lagu tidak ditemukan"
 
 msgid "NetEase Music is available in its own search tab."
-msgstr ""
+msgstr "NetEase Music memiliki tab pencarian sendiri."
 
 msgid "Play this group"
-msgstr ""
+msgstr "Putar grup ini"
 
 msgid "Signed out"
-msgstr ""
+msgstr "Telah keluar"
 
 msgid "Search, library and playback unavailable."
-msgstr ""
+msgstr "Pencarian, pustaka, dan pemutaran tidak tersedia."
 
 msgid "Windows music service authorization pending."
-msgstr ""
+msgstr "Menunggu izin layanan musik Windows."
 
 msgid "Desktop library and playback authorization pending."
-msgstr ""
+msgstr "Menunggu izin pustaka dan pemutaran desktop."
 
 msgid "Permission to combine services is pending."
-msgstr ""
+msgstr "Menunggu izin menggabungkan layanan."
 
 msgid "Music catalog authorization pending."
-msgstr ""
+msgstr "Menunggu izin katalog musik."
 
 msgid "Syncing…"
-msgstr ""
+msgstr "Menyinkronkan…"
 
 msgid "Sync failed"
-msgstr ""
+msgstr "Sinkronisasi gagal"
 
 msgid "Playlist changed on NetEase. Refresh to review."
-msgstr ""
+msgstr "Daftar putar berubah di NetEase. Segarkan untuk meninjau."

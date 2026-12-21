@@ -106,7 +106,6 @@ async-compat.workspace = true
 log.workspace = true
 # Only to shape rayon's global pool before its first use, which nothing later can.
 rayon.workspace = true
-rfd.workspace = true
 tempfile.workspace = true
 
 [build-dependencies]

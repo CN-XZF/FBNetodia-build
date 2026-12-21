@@ -151,9 +151,14 @@ fn wire_covers(ui: &AppWindow, state: &AppState, pu: &Arc<PlaylistsUi>) {
                     if cloud.status().generation != generation {
                         return;
                     }
-                    let _ = w.upgrade_in_event_loop(|ui| {
+                    let account = cloud.clone();
+                    let _ = w.upgrade_in_event_loop(move |ui| {
                         let g = ui.global::<Playlists>();
-                        g.set_covers_generation(g.get_covers_generation().wrapping_add(1));
+                        if !g.get_local() && account.status().generation == generation {
+                            g.set_remote_artwork_revision(
+                                g.get_remote_artwork_revision().wrapping_add(1),
+                            );
+                        }
                     });
                 },
             );

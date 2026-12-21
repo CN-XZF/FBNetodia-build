@@ -3097,91 +3097,91 @@ msgid "Website only. No in-app sign-in or sync."
 msgstr "Yalnızca web sitesi. Uygulama içinde giriş veya eşitleme yok."
 
 msgid "Local music"
-msgstr ""
+msgstr "Yerel müzik"
 
 msgid "Playlists"
-msgstr ""
+msgstr "Çalma listeleri"
 
 msgid "Search local music"
-msgstr ""
+msgstr "Yerel müzik ara"
 
 msgid "NetEase account changed. Search again."
-msgstr ""
+msgstr "NetEase hesabı değişti. Tekrar arayın."
 
 msgid "Home"
-msgstr ""
+msgstr "Ana sayfa"
 
 msgid "Could not load library. Retry"
-msgstr ""
+msgstr "Kitaplık yüklenemedi. Tekrar dene"
 
 msgid "Browse local music"
-msgstr ""
+msgstr "Yerel müziğe göz at"
 
 msgid "Frequent playlists"
-msgstr ""
+msgstr "Sık dinlenen listeler"
 
 msgid "Startup page"
-msgstr ""
+msgstr "Başlangıç sayfası"
 
 msgid "Opening a file takes priority over this page."
-msgstr ""
+msgstr "Dosya açmak bu sayfadan önceliklidir."
 
 msgid "Resume playback on startup"
-msgstr ""
+msgstr "Başlangıçta çalmaya devam et"
 
 msgid "Leave off to restore your position paused."
-msgstr ""
+msgstr "Konumu duraklatılmış olarak geri yüklemek için kapalı bırakın."
 
 msgid "Last page"
-msgstr ""
+msgstr "Son sayfa"
 
 msgid "All"
-msgstr ""
+msgstr "Tümü"
 
 msgid "Continue local queue"
-msgstr ""
+msgstr "Yerel sıraya devam et"
 
 msgid "Continue NetEase queue"
-msgstr ""
+msgstr "NetEase sırasına devam et"
 
 msgid "Playing from {}"
-msgstr ""
+msgstr "Çalma kaynağı: {}"
 
 msgid "Next: {}"
-msgstr ""
+msgstr "Sıradaki: {}"
 
 msgid "No songs found"
-msgstr ""
+msgstr "Şarkı bulunamadı"
 
 msgid "NetEase Music is available in its own search tab."
-msgstr ""
+msgstr "NetEase Music için ayrı bir arama sekmesi var."
 
 msgid "Play this group"
-msgstr ""
+msgstr "Bu grubu çal"
 
 msgid "Signed out"
-msgstr ""
+msgstr "Oturum kapalı"
 
 msgid "Search, library and playback unavailable."
-msgstr ""
+msgstr "Arama, kitaplık ve çalma kullanılamıyor."
 
 msgid "Windows music service authorization pending."
-msgstr ""
+msgstr "Windows müzik hizmeti için yetki bekleniyor."
 
 msgid "Desktop library and playback authorization pending."
-msgstr ""
+msgstr "Masaüstü kitaplığı ve çalma için yetki bekleniyor."
 
 msgid "Permission to combine services is pending."
-msgstr ""
+msgstr "Hizmetleri birleştirme izni bekleniyor."
 
 msgid "Music catalog authorization pending."
-msgstr ""
+msgstr "Müzik kataloğu için yetki bekleniyor."
 
 msgid "Syncing…"
-msgstr ""
+msgstr "Eşitleniyor…"
 
 msgid "Sync failed"
-msgstr ""
+msgstr "Eşitleme başarısız"
 
 msgid "Playlist changed on NetEase. Refresh to review."
-msgstr ""
+msgstr "NetEase çalma listesi değişti. İncelemek için yenileyin."

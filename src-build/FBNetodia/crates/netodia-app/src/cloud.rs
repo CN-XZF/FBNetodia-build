@@ -153,6 +153,8 @@ pub struct CloudService {
     membership_write: Arc<Mutex<()>>,
     account_tasks: Arc<parking_lot::RwLock<CancellationToken>>,
     guest_initialized: Arc<AtomicBool>,
+    #[cfg(test)]
+    blocked_public_requests: Option<Arc<AtomicU64>>,
     liked_ids_cache: LikedIdsCache,
     liked_ids_revision: Arc<AtomicU64>,
     recent_songs_cache: RecentSongsCache,
@@ -209,6 +211,8 @@ impl CloudService {
             membership_write: Arc::new(Mutex::new(())),
             account_tasks: Arc::new(parking_lot::RwLock::new(CancellationToken::new())),
             guest_initialized: Arc::new(AtomicBool::new(false)),
+            #[cfg(test)]
+            blocked_public_requests: None,
             liked_ids_cache: Arc::new(parking_lot::RwLock::new(None)),
             liked_ids_revision: Arc::new(AtomicU64::new(0)),
             recent_songs_cache: Arc::new(parking_lot::RwLock::new(None)),
@@ -759,6 +763,11 @@ impl CloudService {
         &self,
         request: impl Future<Output = netodia_net::netease::Result<T>>,
     ) -> AppResult<T> {
+        #[cfg(test)]
+        if let Some(counter) = &self.blocked_public_requests {
+            counter.fetch_add(1, Ordering::Relaxed);
+            return Err(AppError::network_msg("Public API disabled in offline test"));
+        }
         self.ensure_guest().await?;
         self.account_request(request).await
     }
@@ -1201,12 +1210,21 @@ pub(crate) mod tests {
             membership_write: Arc::new(Mutex::new(())),
             account_tasks: Arc::new(parking_lot::RwLock::new(CancellationToken::new())),
             guest_initialized: Arc::new(AtomicBool::new(false)),
+            blocked_public_requests: None,
             liked_ids_cache: Arc::new(parking_lot::RwLock::new(None)),
             liked_ids_revision: Arc::new(AtomicU64::new(0)),
             recent_songs_cache: Arc::new(parking_lot::RwLock::new(None)),
             playlist_cache: Arc::new(parking_lot::Mutex::new(LruCache::new(PLAYLIST_CACHE_CAP))),
             favorites_cache: Arc::new(Mutex::new(FavoritesCache::new(std::path::PathBuf::new()))),
         }
+    }
+
+    // Keep loopback decoding alive while preventing even guest initialization.
+    pub(crate) fn service_for_cached_media_test() -> (CloudService, Arc<AtomicU64>) {
+        let mut service = service_for_test();
+        let calls = Arc::new(AtomicU64::new(0));
+        service.blocked_public_requests = Some(calls.clone());
+        (service, calls)
     }
 
     // A cancelled account token makes an accidental metadata fetch fail before any HTTP traffic.

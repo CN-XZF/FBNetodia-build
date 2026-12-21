@@ -2125,7 +2125,7 @@ mod tests {
         use std::time::Instant;
 
         let fixture = TestPlayback::empty().await?;
-        let cloud = crate::cloud::tests::service_without_network_for_test();
+        let (cloud, calls) = crate::cloud::tests::service_for_cached_media_test();
         let playback = CloudPlayback::new(
             cloud,
             reqwest::Client::new(),
@@ -2176,6 +2176,7 @@ mod tests {
         let resolved = playback.resolve_playback_track(&request, cached, None, false).await?;
 
         assert!(resolved.reused);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), 0);
         assert!(Arc::ptr_eq(&resolved.summary, &summary));
         assert!(playback.valid_stream_ticket(813, Quality::default()).is_none());
         assert!(playback.valid_stream_ticket(812, Quality::Lossless).is_none());
@@ -2185,6 +2186,7 @@ mod tests {
         *playback.active_stream_ticket.write() = Some(expired);
         assert!(playback.valid_stream_ticket(812, Quality::default()).is_none());
         assert!(playback.resolve_playback_track(&request, None, None, false).await.is_err());
+        assert!(calls.load(std::sync::atomic::Ordering::Relaxed) > 0);
         server.join().map_err(|_| std::io::Error::other("media server panicked"))??;
         Ok(())
     }

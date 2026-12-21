@@ -26,3 +26,30 @@ pub fn parented(weak: &slint::Weak<AppWindow>, title: &str) -> rfd::AsyncFileDia
         None => dialog,
     }
 }
+
+// The initial import runs on the main thread before the application window exists.
+use rfd::{MessageButtons, MessageDialog};
+pub use rfd::{MessageDialogResult, MessageLevel};
+
+pub fn startup_folder(title: &str) -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().set_title(title).pick_folder()
+}
+
+pub fn choose_import(text: &str, level: MessageLevel) -> MessageDialogResult {
+    MessageDialog::new()
+        .set_title("Feng Bro Music")
+        .set_level(level)
+        .set_description(text)
+        .set_buttons(MessageButtons::YesNoCancel)
+        .show()
+}
+
+pub fn confirm(text: &str, level: MessageLevel) -> bool {
+    MessageDialog::new()
+        .set_title("Feng Bro Music")
+        .set_level(level)
+        .set_description(text)
+        .set_buttons(MessageButtons::YesNo)
+        .show()
+        == MessageDialogResult::Yes
+}

@@ -137,7 +137,10 @@ export component ShortcutScope inherits FocusScope {
         // A form dialog's input consumes its typed keys naturally, but a confirm-only
         // kind has no input — so without this guard, Space still pauses playback
         // through the backdrop. The welcome card has no input at all and owes it twice over.
-        if (Dialog.open || Onboarding.open || ev.modifiers.alt) {
+        if (Dialog.open || Onboarding.open) {
+            return reject;
+        }
+        if (ev.modifiers.alt) {
             return reject;
         }
 

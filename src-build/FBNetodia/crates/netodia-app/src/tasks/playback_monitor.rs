@@ -99,7 +99,7 @@ async fn save_snapshot(state: &AppState) {
     match tokio::task::spawn_blocking(move || playback_profiles::save_current(&state)).await {
         Ok(Ok(())) => log::debug!(target: "flagship_perf", "FBPERF snapshot_saved"),
         Ok(Err(error)) => log::warn!("Playback profile: {}", describe(&error)),
-        Err(error) => log::warn!("Playback profile task: {error}"),
+        Err(error) => log::warn!("Playback profile task: {}", describe(&error)),
     }
 }
 

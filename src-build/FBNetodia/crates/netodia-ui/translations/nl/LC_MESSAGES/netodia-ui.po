@@ -3090,91 +3090,91 @@ msgid "Website only. No in-app sign-in or sync."
 msgstr "Alleen website. Inloggen en synchroniseren kan niet in de app."
 
 msgid "Local music"
-msgstr ""
+msgstr "Lokale muziek"
 
 msgid "Playlists"
-msgstr ""
+msgstr "Afspeellijsten"
 
 msgid "Search local music"
-msgstr ""
+msgstr "Lokale muziek zoeken"
 
 msgid "NetEase account changed. Search again."
-msgstr ""
+msgstr "NetEase-account gewijzigd. Zoek opnieuw."
 
 msgid "Home"
-msgstr ""
+msgstr "Start"
 
 msgid "Could not load library. Retry"
-msgstr ""
+msgstr "Bibliotheek laden mislukt. Opnieuw proberen"
 
 msgid "Browse local music"
-msgstr ""
+msgstr "Lokale muziek doorzoeken"
 
 msgid "Frequent playlists"
-msgstr ""
+msgstr "Veelgebruikte afspeellijsten"
 
 msgid "Startup page"
-msgstr ""
+msgstr "Startpagina"
 
 msgid "Opening a file takes priority over this page."
-msgstr ""
+msgstr "Het openen van een bestand gaat voor deze pagina."
 
 msgid "Resume playback on startup"
-msgstr ""
+msgstr "Afspelen hervatten bij opstarten"
 
 msgid "Leave off to restore your position paused."
-msgstr ""
+msgstr "Laat dit uit om de positie gepauzeerd te herstellen."
 
 msgid "Last page"
-msgstr ""
+msgstr "Laatste pagina"
 
 msgid "All"
-msgstr ""
+msgstr "Alles"
 
 msgid "Continue local queue"
-msgstr ""
+msgstr "Lokale wachtrij hervatten"
 
 msgid "Continue NetEase queue"
-msgstr ""
+msgstr "NetEase-wachtrij hervatten"
 
 msgid "Playing from {}"
-msgstr ""
+msgstr "Afspelen vanuit {}"
 
 msgid "Next: {}"
-msgstr ""
+msgstr "Hierna: {}"
 
 msgid "No songs found"
-msgstr ""
+msgstr "Geen nummers gevonden"
 
 msgid "NetEase Music is available in its own search tab."
-msgstr ""
+msgstr "NetEase Music heeft een eigen zoektabblad."
 
 msgid "Play this group"
-msgstr ""
+msgstr "Deze groep afspelen"
 
 msgid "Signed out"
-msgstr ""
+msgstr "Afgemeld"
 
 msgid "Search, library and playback unavailable."
-msgstr ""
+msgstr "Zoeken, bibliotheek en afspelen zijn niet beschikbaar."
 
 msgid "Windows music service authorization pending."
-msgstr ""
+msgstr "Wachten op toestemming voor de Windows-muziekdienst."
 
 msgid "Desktop library and playback authorization pending."
-msgstr ""
+msgstr "Wachten op toestemming voor de desktopbibliotheek en het afspelen."
 
 msgid "Permission to combine services is pending."
-msgstr ""
+msgstr "Wachten op toestemming om diensten te combineren."
 
 msgid "Music catalog authorization pending."
-msgstr ""
+msgstr "Wachten op toestemming voor de muziekcatalogus."
 
 msgid "Syncing…"
-msgstr ""
+msgstr "Synchroniseren…"
 
 msgid "Sync failed"
-msgstr ""
+msgstr "Synchroniseren mislukt"
 
 msgid "Playlist changed on NetEase. Refresh to review."
-msgstr ""
+msgstr "Afspeellijst gewijzigd op NetEase. Vernieuw om te controleren."

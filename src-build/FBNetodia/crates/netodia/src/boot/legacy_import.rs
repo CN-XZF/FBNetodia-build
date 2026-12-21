@@ -4,9 +4,11 @@ use std::path::Path;
 
 use netodia_app::services::settings::{self, SettingsData};
 use netodia_core::config::{IMPORTED_PROFILE, Paths, legacy_roots};
-use netodia_core::error::{AppError, AppResult};
+use netodia_core::error::{AppError, AppResult, describe};
 use netodia_store::database::{self, DbPool, legacy_import};
-use rfd::{MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
+use netodia_views::ui::file_dialog::{
+    MessageDialogResult, MessageLevel, choose_import, confirm, startup_folder,
+};
 use tokio::runtime::Runtime;
 
 const SKIPPED: &str = "legacy-import-skipped-v1";
@@ -50,7 +52,7 @@ pub fn prepare(paths: Paths, runtime: &Runtime, owns_instance: bool) -> AppResul
             Ok(true) => return Ok(Some(paths.with_imported_library())),
             Ok(false) => return Ok(None),
             Err(error) => {
-                log::warn!("Legacy library import failed: {error}");
+                log::warn!("Legacy library import failed: {}", describe(&error));
                 let retry = if chinese {
                     "未能导入旧版资料。请检查旧版资料是否可读，或关闭旧版后重试。选择「否」可全新开始，选择「取消」可稍后重试。"
                 } else {
@@ -67,15 +69,6 @@ pub fn prepare(paths: Paths, runtime: &Runtime, owns_instance: bool) -> AppResul
             }
         }
     }
-}
-
-fn choose_import(text: &str, level: MessageLevel) -> MessageDialogResult {
-    MessageDialog::new()
-        .set_title("Feng Bro Music")
-        .set_level(level)
-        .set_description(text)
-        .set_buttons(MessageButtons::YesNoCancel)
-        .show()
 }
 
 fn is_fresh(paths: &Paths) -> AppResult<bool> {
@@ -97,16 +90,6 @@ fn is_fresh(paths: &Paths) -> AppResult<bool> {
 fn mark_skipped(paths: &Paths) -> AppResult<()> {
     std::fs::File::create_new(paths.data_dir.join(SKIPPED))?.sync_all()?;
     Ok(())
-}
-
-fn confirm(text: &str, level: MessageLevel) -> bool {
-    MessageDialog::new()
-        .set_title("Feng Bro Music")
-        .set_level(level)
-        .set_description(text)
-        .set_buttons(MessageButtons::YesNo)
-        .show()
-        == MessageDialogResult::Yes
 }
 
 fn stage_and_activate(
@@ -202,12 +185,12 @@ fn relink_folder(
     };
     while confirm(&prompt, MessageLevel::Warning) {
         let title = if chinese { "重新定位音乐文件夹" } else { "Locate music folder" };
-        let Some(replacement) = rfd::FileDialog::new().set_title(title).pick_folder() else {
+        let Some(replacement) = startup_folder(title) else {
             break;
         };
         match runtime.block_on(legacy_import::relocate(db, folder, replacement)) {
             Ok(()) => return true,
-            Err(error) => log::warn!("Could not relocate imported tracks: {error}"),
+            Err(error) => log::warn!("Could not relocate imported tracks: {}", describe(&error)),
         }
         prompt = if chinese {
             "无法匹配文件夹中的全部曲目。是否选择另一个文件夹？".into()
