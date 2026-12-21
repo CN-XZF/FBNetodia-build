@@ -38,6 +38,22 @@ fn index(scope: &SourceScope) -> i32 {
     }
 }
 
+fn page_results(page: SearchDetails, state: &AppState) -> SearchResults {
+    match page {
+        SearchDetails::Local(results) => results,
+        SearchDetails::NetEase(songs) => SearchResults {
+            tracks: songs
+                .into_iter()
+                .filter(|song| song.id > 0)
+                .map(|song| fetch::cloud_song_row(song, state))
+                .collect(),
+            albums: Vec::new(),
+            artists: Vec::new(),
+            genres: Vec::new(),
+        },
+    }
+}
+
 struct Group {
     result: SearchGroup,
     pending: bool,
@@ -245,20 +261,7 @@ impl Groups {
             let details = if compact || cancellation.is_cancelled() {
                 None
             } else {
-                match details {
-                    Some(SearchDetails::Local(results)) => Some(results),
-                    Some(SearchDetails::NetEase(songs)) => Some(SearchResults {
-                        tracks: songs
-                            .into_iter()
-                            .filter(|song| song.id > 0)
-                            .map(|song| fetch::cloud_song_row(song, &this.state))
-                            .collect(),
-                        albums: Vec::new(),
-                        artists: Vec::new(),
-                        genres: Vec::new(),
-                    }),
-                    None => None,
-                }
+                details.map(|page| page_results(page, &this.state))
             };
             if let Some(details) = &details {
                 fetch::prewarm_result_covers(&this.search, details).await;
@@ -473,7 +476,8 @@ mod tests {
     }
 
     #[test]
-    fn failed_page_keeps_retry_token_and_overlapping_page_preserves_order() {
+    fn failed_page_keeps_retry_token_and_overlapping_page_preserves_order()
+    -> Result<(), &'static str> {
         let mut group = Group {
             result: page(&["42", "9223372036854775807"], Some("30")),
             pending: true,
@@ -492,12 +496,13 @@ mod tests {
         group.error = None; // A new page request clears the previous error.
         group.apply(page(&["42", "43"], None), None);
         let SearchGroupState::Ready { tracks, next_page } = group.result.state else {
-            panic!("group must preserve the loaded page");
+            return Err("group must preserve the loaded page");
         };
         assert_eq!(
             tracks.iter().map(|track| track.key.original.as_str()).collect::<Vec<_>>(),
             ["42", "9223372036854775807", "43"]
         );
         assert!(next_page.is_none());
+        Ok(())
     }
 }

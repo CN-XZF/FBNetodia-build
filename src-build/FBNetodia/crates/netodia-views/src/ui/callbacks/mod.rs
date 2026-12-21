@@ -75,15 +75,6 @@ pub(super) fn play_row_start(ids: &[i64], track_id: i64, idx: i32) -> Option<usi
     ids.iter().position(|&id| id == track_id)
 }
 
-/// Track ids of a live `VecModel<TrackListRow>`, in display order. Only Search needs this:
-/// every other view caches its displayed rows on a `*Ui` handle, where Search's visible
-/// set is a sorted, truncated projection of `last_results` assembled at render time, so
-/// the model is the only place its display order exists. LIMIT-bounded, so the UI-thread
-/// walk is cheap.
-pub(super) fn model_track_ids(rows: &ModelRc<netodia_ui::TrackListRow>) -> Vec<i64> {
-    rows.iter().map(|r| i64::from(r.id)).collect()
-}
-
 /// Which raise intent held the `Dialog` global when a menu started fetching a body for it.
 ///
 /// **Take it synchronously at the click and ask [`Self::holds`] past the `await`.** The chrome a

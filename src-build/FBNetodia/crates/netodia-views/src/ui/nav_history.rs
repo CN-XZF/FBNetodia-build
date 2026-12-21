@@ -109,7 +109,17 @@ pub(super) fn wire_list_positions(ui: &AppWindow, state: &netodia_app::state::Ap
         let Some(position) = NAVIGATION.positions.lock().get(key.as_str()).cloned() else {
             return 0.0;
         };
-        if pitch > 0.0 && !position.first.is_empty() {
+        if !position.offset.is_finite() {
+            return 0.0;
+        }
+        if pitch.is_finite() && pitch > 0.0 && !position.first.is_empty() {
+            // Both save and restore clamp the offset to a nonnegative value.
+            // A saturated index simply misses the row-count check below.
+            #[expect(
+                clippy::cast_sign_loss,
+                clippy::cast_possible_truncation,
+                reason = "floor selects the first visible row from a nonnegative pixel offset"
+            )]
             let index = (position.offset / pitch).floor() as usize;
             if index < rows.row_count()
                 && rows
@@ -120,8 +130,16 @@ pub(super) fn wire_list_positions(ui: &AppWindow, state: &netodia_app::state::Ap
             }
             if let Some(index) =
                 rows.iter().position(|row| row.remote_id.as_str() == position.first.as_str())
+                && index <= (1 << f32::MANTISSA_DIGITS)
             {
-                return index as f32 * pitch;
+                #[expect(
+                    clippy::cast_precision_loss,
+                    reason = "bounded to exactly representable row indices"
+                )]
+                let offset = index as f32 * pitch;
+                if offset.is_finite() {
+                    return offset;
+                }
             }
         }
         position.offset
