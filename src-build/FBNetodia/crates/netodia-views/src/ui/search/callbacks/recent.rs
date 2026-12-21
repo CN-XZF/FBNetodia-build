@@ -37,6 +37,7 @@ pub(super) fn wire(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) 
         let su = search_ui.clone();
         let weak = weak.clone();
         g.on_recent_remove(move |term| {
+            su.history_token.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
             let s = s.clone();
             let su = su.clone();
             let weak = weak.clone();
@@ -57,6 +58,7 @@ pub(super) fn wire(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) 
         let su = search_ui.clone();
         let weak = weak.clone();
         g.on_recent_clear(move || {
+            su.history_token.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
             let s = s.clone();
             let su = su.clone();
             let weak = weak.clone();

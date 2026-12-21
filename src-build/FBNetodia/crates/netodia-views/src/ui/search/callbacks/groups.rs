@@ -84,7 +84,7 @@ impl Group {
                     next_page: next_page.filter(|_| previous.len() < MAX_LOADED_TRACKS),
                     tracks: previous,
                 };
-                if let Some(details) = details {
+                if let Some(mut details) = details {
                     if let Some(prior) = &mut self.details {
                         let mut seen: HashSet<_> =
                             prior.tracks.iter().map(|track| track.id).collect();
@@ -93,6 +93,9 @@ impl Group {
                         );
                         prior.tracks.truncate(MAX_LOADED_TRACKS);
                     } else {
+                        let mut seen = HashSet::new();
+                        details.tracks.retain(|track| seen.insert(track.id));
+                        details.tracks.truncate(MAX_LOADED_TRACKS);
                         self.details = Some(details);
                     }
                 }
@@ -211,6 +214,7 @@ impl Groups {
                     || matches!(group.result.state, SearchGroupState::Ready { .. }))
         }) && (compact || active.groups.iter().all(|group| group.details.is_none()))
         {
+            g.set_loading(false);
             g.set_results_ready(true);
         }
     }
@@ -286,6 +290,9 @@ impl Groups {
                 if token.is_some()
                     && refresh_details
                     && let Some(cached) = this.search.state().last_results.lock().clone()
+                    && group.details.as_ref().is_some_and(|current| {
+                        current.tracks.iter().map(|t| t.id).eq(cached.tracks.iter().map(|t| t.id))
+                    })
                 {
                     group.details = Some(cached);
                 }

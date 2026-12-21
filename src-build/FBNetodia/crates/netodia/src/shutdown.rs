@@ -54,24 +54,13 @@ pub fn save_state_on_exit(app: &AppWindow, state: &AppState, runtime: &tokio::ru
         log::warn!("save_state_on_exit: settings.json: {}", describe(&e));
     }
 
-    // Column widths and visibility into views.json. `ui::track_columns` clamps
-    // whatever it reads, so a persisted width can't lay out out of range. Every
-    // other view-state field is written eagerly by its
-    // own callback; only column state needs a shutdown snapshot — plus the one
-    // retired key below.
-    match services::view_state::read_view_state(&state.paths) {
-        Ok(mut vs) => {
-            ui::track_list_view::snapshot_all(app, &mut vs);
-            ui::nav_history::snapshot_positions(app, &mut vs);
-            // Recently Played stopped being sortable; drop the key builds
-            // before that wrote so an upgraded views.json doesn't carry
-            // state nothing reads.
-            vs.view_sort.remove(ui::track_list_view::view_id::RECENTLY_PLAYED);
-            if let Err(e) = services::view_state::write_view_state(&state.paths, &vs) {
-                log::warn!("save_state_on_exit: write views.json: {}", describe(&e));
-            }
-        }
-        Err(e) => log::warn!("save_state_on_exit: read views.json: {}", describe(&e)),
+    // Merge into the latest view state under the same lock as eager saves.
+    if let Err(error) = services::view_state::mutate_view_state(&state.paths, |vs| {
+        ui::track_list_view::snapshot_all(app, vs);
+        ui::nav_history::snapshot_positions(app, vs);
+        vs.view_sort.remove(ui::track_list_view::view_id::RECENTLY_PLAYED);
+    }) {
+        log::warn!("save_state_on_exit: views.json: {}", describe(&error));
     }
 
     runtime.block_on(netodia_app::tasks::playback_monitor::flush_on_exit(state));

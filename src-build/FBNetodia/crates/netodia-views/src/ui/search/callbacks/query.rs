@@ -65,6 +65,7 @@ pub(super) fn wire(ui: &AppWindow, search_ui: &Arc<SearchUi>, groups: &Groups) {
             {
                 return;
             }
+            g.set_debounce_tick_applied(g.get_debounce_tick_pending());
             groups.clear(&ui);
             apply::clear_results_on_ui(&ui);
             search_ui_mod::clear_selection(&ui, &su);
