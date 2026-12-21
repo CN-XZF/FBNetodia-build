@@ -279,6 +279,7 @@ impl SearchPosition {
 
     fn restore(self, ui: &AppWindow) {
         let g = ui.global::<Search>();
+        g.set_has_keyword(!self.query.trim().is_empty());
         g.set_query(self.query.into());
         g.set_source_filter(self.filter);
         g.set_local_source(self.filter == 1);

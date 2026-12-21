@@ -11,6 +11,31 @@ FIXTURE = ROOT / "docs/feng-bro-music/flagship/fixture-v1.json"
 
 
 class DesktopContractTests(unittest.TestCase):
+    def test_search_timer_and_empty_state_use_the_committed_keyword_rules(self):
+        search = CRATES / "netodia-views/src/ui/search/callbacks"
+        view = (CRATES / "netodia-ui/ui/views/search-view.slint").read_text()
+        query = (search / "query.rs").read_text()
+        commit = query.split("g.on_commit_search", 1)[1]
+        self.assertIn("debounce.restart()", view)
+        self.assertLess(commit.index("set_debounce_tick_applied"), commit.index("groups.commit("))
+        self.assertIn("let has_keyword = !text.trim().is_empty()", query)
+        self.assertIn("!Search.has-keyword && Search.recent-rows.length", view)
+        self.assertIn("set_has_keyword(!self.query.trim().is_empty())",
+                      (CRATES / "netodia-views/src/ui/nav_history.rs").read_text())
+
+    def test_history_removal_cancels_pending_add_before_dispatch(self):
+        callbacks = (CRATES / "netodia-views/src/ui/search/callbacks/recent.rs").read_text()
+        for event in ["on_recent_remove", "on_recent_clear"]:
+            handler = callbacks.split(event, 1)[1].split("spawn(async", 1)[0]
+            self.assertIn("history_token.fetch_add", handler)
+
+    def test_exit_merges_positions_and_columns_under_the_view_state_lock(self):
+        shutdown = (CRATES / "netodia/src/shutdown.rs").read_text()
+        snapshot = shutdown.split("view_state::mutate_view_state(", 1)[1].split("})", 1)[0]
+        self.assertIn("track_list_view::snapshot_all", snapshot)
+        self.assertIn("nav_history::snapshot_positions", snapshot)
+        self.assertNotIn("view_state::write_view_state(", shutdown)
+
     def test_fixture_distinguishes_equal_ids_and_covers_panel_states(self):
         fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
         first, second = [group["tracks"][0]["key"] for group in fixture["groups"]]

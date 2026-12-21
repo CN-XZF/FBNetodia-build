@@ -31,10 +31,8 @@ use crate::ui::artists::ArtistsUi;
 use crate::ui::callbacks::persisted_sort;
 use crate::ui::search::{SearchUi, fetch::push_recent_rows_to_slint};
 use crate::ui::track_list_view::view_id;
-use netodia_app::library;
 use netodia_app::services::view_state::ViewStateData;
 use netodia_app::state::AppState;
-use netodia_core::error::describe;
 use netodia_ui::{AppWindow, Search};
 
 /// Nav-sidebar index of the Search tab. Used by the cross-tab
@@ -61,7 +59,7 @@ pub(super) fn wire(
     let weak = ui.as_weak();
 
     hydrate_sort_from_settings(view_state, search_ui, &ui.global::<Search>());
-    hydrate_recent_on_install(state, search_ui, &weak);
+    push_recent_rows_to_slint(&weak, state);
 
     covers::wire(ui, search_ui);
     let groups = groups::Groups::new(ui, state, search_ui);
@@ -86,25 +84,4 @@ fn hydrate_sort_from_settings(
     g.set_sort_field(SharedString::from(sort.field.as_str()));
     g.set_sort_dir(SharedString::from(sort.dir.as_str()));
     *search_ui.state().sort.lock() = sort.clone();
-}
-
-/// Synchronously load the persisted recent-searches list and push it
-/// into `Search.recent-rows`. `library::search::get_search_history` is
-/// a cheap `parking_lot::Mutex::lock + clone` so this is safe to do
-/// on the UI thread at install time (no DB hit, no `.await`).
-fn hydrate_recent_on_install(
-    state: &AppState,
-    search_ui: &SearchUi,
-    weak: &slint::Weak<AppWindow>,
-) {
-    match library::search::get_search_history(state) {
-        Ok(rows) => {
-            (*search_ui.state().recent.lock()).clone_from(&rows);
-            // Push synchronously via invoke_from_event_loop — we may
-            // already be on the UI thread, but the wrapper handles
-            // that case cleanly.
-            push_recent_rows_to_slint(weak, rows);
-        }
-        Err(e) => log::warn!("search::hydrate_recent: {}", describe(&e)),
-    }
 }

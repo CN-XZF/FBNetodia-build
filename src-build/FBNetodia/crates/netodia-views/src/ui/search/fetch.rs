@@ -118,7 +118,7 @@ pub fn reapply_cached_results(search_ui: &Arc<SearchUi>, weak: &Weak<AppWindow>)
 /// 2-second delayed history add. The history token is bumped on every
 /// keystroke (via the `query-changed` callback in `callbacks::query`); the
 /// delayed task captures the token at spawn time and bails if a newer
-/// keystroke moved it. After persisting, pushes the returned ordered
+/// keystroke moved it. After persisting, pushes the latest ordered
 /// `Vec<String>` into `Search.recent-rows` so the empty-input state
 /// surfaces the latest add at the top.
 pub fn schedule_history_add(
@@ -137,10 +137,7 @@ pub fn schedule_history_add(
             return; // newer keystroke since we scheduled; bail.
         }
         match library::search::add_search_history(&s, query).await {
-            Ok(rows) => {
-                (*su.state().recent.lock()).clone_from(&rows);
-                push_recent_rows_to_slint(&weak, rows);
-            }
+            Ok(_) => push_recent_rows_to_slint(&weak, &s),
             Err(e) => log::warn!("search::add_history: {}", describe(&e)),
         }
     });
@@ -155,10 +152,19 @@ pub fn schedule_history_add(
 /// dirtied. Writing through the existing model leaves the property untouched, so a
 /// reorder — or an add at the history cap, both of which keep the length — would paint the
 /// previous terms. Nothing here holds a `ListView` delegate cache worth the reuse.
-pub fn push_recent_rows_to_slint(weak: &Weak<AppWindow>, rows: Vec<String>) {
+pub fn push_recent_rows_to_slint(weak: &Weak<AppWindow>, state: &AppState) {
+    let state = state.clone();
     let weak = weak.clone();
     let _ = slint::invoke_from_event_loop(move || {
         let Some(ui) = weak.upgrade() else { return };
+        // An older completion may arrive after a remove or clear.
+        let rows = match library::search::get_search_history(&state) {
+            Ok(rows) => rows,
+            Err(error) => {
+                log::warn!("search::get_history: {}", describe(&error));
+                return;
+            }
+        };
         let ss: Vec<SharedString> = rows.into_iter().map(SharedString::from).collect();
         ui.global::<Search>().set_recent_rows(ModelRc::from(Rc::new(VecModel::from(ss))));
     });

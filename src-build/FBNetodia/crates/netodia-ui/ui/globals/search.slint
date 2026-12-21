@@ -35,6 +35,7 @@ export global Search {
     // Each keystroke bumps `pending`; a Timer in the view fires `commit-search` once it diverges
     // from `applied` — the throttle shape the other filters use.
     in-out property <string> query;
+    in-out property <bool> has-keyword;
     in-out property <int>    blur-search-tick: 0;
     in-out property <int>    debounce-tick-pending: 0;
     in-out property <int>    debounce-tick-applied: 0;

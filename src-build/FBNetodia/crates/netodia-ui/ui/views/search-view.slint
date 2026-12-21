@@ -19,6 +19,10 @@ import { SongsSection } from "search/songs-section.slint";
 export component SearchView inherits Rectangle {
     // The `edited` bump; this Timer commits after the keystrokes go quiet and writes
     // `applied` to halt itself — the Tracks / Favorites throttle shape.
+    private property <int> pending-query: Search.debounce-tick-pending;
+    changed pending-query => {
+        if (root.pending-query != Search.debounce-tick-applied) { debounce.restart(); }
+    }
     debounce := Timer {
         interval: 300ms;
         running: Search.debounce-tick-pending != Search.debounce-tick-applied;
@@ -49,7 +53,7 @@ export component SearchView inherits Rectangle {
         triggered => {
             self.running = false;
             if (root.overlay) { return; }
-            if (Search.query != "" && !Search.results-ready) { return; }
+            if (Search.has-keyword && !Search.results-ready) { return; }
             below-sv.viewport-y = -clamp(root.pending-anchor, 0px, max(0px, below-sv.viewport-height - below-sv.visible-height));
             root.restoring = false;
             if (Search.restore-input) { Search.focus-request += 1; }
@@ -133,7 +137,7 @@ export component SearchView inherits Rectangle {
                 // The chips wrap against the column's content width, which the layout fixes
                 // independently of them, so handing it over is a derivation rather than a
                 // cycle — and a plain binding, so the strip owes no width mirror.
-                if Search.query == "" && Search.recent-rows.length == 0: Text {
+                if !Search.has-keyword && Search.recent-rows.length == 0: Text {
                     text: Search.source-filter == 2 ? @tr("Search NetEase Music") : @tr("Search");
                     color: Theme.subtext0;
                     font-size: Theme.font-size-lg;
@@ -141,11 +145,11 @@ export component SearchView inherits Rectangle {
                     overflow: elide;
                 }
 
-                if Search.query == "" && Search.recent-rows.length > 0: RecentSearches {
+                if !Search.has-keyword && Search.recent-rows.length > 0: RecentSearches {
                     avail-width: root.width - 2 * Theme.pad-lg;
                 }
 
-                if Search.loading && Search.query != "" && Search.source-groups.length == 0: HorizontalLayout {
+                if Search.loading && Search.has-keyword && Search.source-groups.length == 0: HorizontalLayout {
                     vertical-stretch: 0;
                     alignment: center;
                     padding-top: Theme.pad-lg;

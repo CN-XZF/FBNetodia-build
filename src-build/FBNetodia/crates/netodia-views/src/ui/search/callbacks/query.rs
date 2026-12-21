@@ -47,7 +47,9 @@ pub(super) fn wire(ui: &AppWindow, search_ui: &Arc<SearchUi>, groups: &Groups) {
                 g.set_focused_track(slint::SharedString::default());
                 g.set_restore_input(true);
                 apply::clear_results_on_ui(&ui);
-                g.set_loading(!text.trim().is_empty());
+                let has_keyword = !text.trim().is_empty();
+                g.set_has_keyword(has_keyword);
+                g.set_loading(has_keyword);
                 search_ui_mod::clear_selection(&ui, &su);
             }
         });

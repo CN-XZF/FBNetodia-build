@@ -23,10 +23,6 @@ pub(crate) struct SearchUiState {
     /// `SQLite`. Cleared on section leave and on every new commit before its fetch
     /// lands.
     pub last_results: Mutex<Option<SearchResults>>,
-    /// Mirror of the persisted history file, pushed into `Search.recent-rows` after
-    /// every add / remove / clear — the sort handler runs off the UI thread and
-    /// shouldn't reach into the Slint global.
-    pub recent: Mutex<Vec<String>>,
     /// Active sort over the Songs section. The backend returns FTS rank order, and the
     /// user can pick any standard track-list field after the fact; persisted to
     /// `views.json`'s `view_sort["search"]`.
@@ -41,7 +37,6 @@ impl SearchUiState {
         Self {
             last_query: Mutex::new(String::new()),
             last_results: Mutex::new(None),
-            recent: Mutex::new(Vec::new()),
             // `"rank"` is synthetic: the FTS5 query already orders by it, so the first
             // apply is a no-op. Any column field re-sorts in memory through
             // `track_sort::sort_track_rows_by`.

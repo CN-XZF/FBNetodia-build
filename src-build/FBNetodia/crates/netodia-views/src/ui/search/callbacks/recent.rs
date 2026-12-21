@@ -39,15 +39,11 @@ pub(super) fn wire(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) 
         g.on_recent_remove(move |term| {
             su.history_token.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
             let s = s.clone();
-            let su = su.clone();
             let weak = weak.clone();
             let term = term.to_string();
             s.runtime.clone().spawn(async move {
                 match library::search::remove_search_history(&s, term).await {
-                    Ok(rows) => {
-                        (*su.state().recent.lock()).clone_from(&rows);
-                        push_recent_rows_to_slint(&weak, rows);
-                    }
+                    Ok(_) => push_recent_rows_to_slint(&weak, &s),
                     Err(e) => log::warn!("search::remove_history: {}", describe(&e)),
                 }
             });
@@ -60,14 +56,10 @@ pub(super) fn wire(ui: &AppWindow, state: &AppState, search_ui: &Arc<SearchUi>) 
         g.on_recent_clear(move || {
             su.history_token.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
             let s = s.clone();
-            let su = su.clone();
             let weak = weak.clone();
             s.runtime.clone().spawn(async move {
                 match library::search::clear_search_history(&s).await {
-                    Ok(rows) => {
-                        (*su.state().recent.lock()).clone_from(&rows);
-                        push_recent_rows_to_slint(&weak, rows);
-                    }
+                    Ok(_) => push_recent_rows_to_slint(&weak, &s),
                     Err(e) => log::warn!("search::clear_history: {}", describe(&e)),
                 }
             });

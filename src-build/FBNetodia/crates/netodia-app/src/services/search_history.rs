@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -13,16 +14,10 @@ pub struct SearchHistory {
     pub queries: Vec<String>,
 }
 
-/// `parking_lot::Mutex` is correct here precisely because the lock is never
-/// held across an `.await` — each method clones a `SearchHistory` snapshot
-/// inside a sync block, drops the guard, then awaits the disk flush. The
-/// lock therefore needs only short, uncontended critical sections (the
-/// fast path is ~25 ns for `parking_lot`, vs ~200 ns for `tokio::sync::Mutex`
-/// even uncontended). Concurrent flushes still race on the JSON file, but
-/// `Vec<String>` snapshots are tiny and OS-level atomic-rename handles
-/// ordering.
+/// Serialize disk commits while synchronous readers see the last successful snapshot.
 pub struct SearchHistoryState {
-    inner: Mutex<SearchHistory>,
+    inner: Arc<Mutex<SearchHistory>>,
+    writer: Arc<tokio::sync::Mutex<()>>,
     path: PathBuf,
 }
 
@@ -32,7 +27,7 @@ impl SearchHistoryState {
         let path = paths.search_history_path.clone();
         let history: SearchHistory =
             netodia_core::utils::atomic_file::load_json_or_default(&path).await.unwrap_or_default();
-        Self { inner: Mutex::new(history), path }
+        Self { inner: Arc::new(Mutex::new(history)), writer: Arc::default(), path }
     }
 
     pub fn get(&self) -> Vec<String> {
@@ -40,41 +35,30 @@ impl SearchHistoryState {
     }
 
     pub async fn add(&self, query: &str) -> AppResult<Vec<String>> {
-        let snapshot = {
-            let mut history = self.inner.lock();
-            add_query(&mut history, query);
-            history.clone()
-        };
-        let queries = snapshot.queries.clone();
-        self.flush(snapshot).await?;
-        Ok(queries)
+        self.update(|history| add_query(history, query)).await
     }
 
     pub async fn remove(&self, query: &str) -> AppResult<Vec<String>> {
-        let snapshot = {
-            let mut history = self.inner.lock();
-            history.queries.retain(|s| s != query);
-            history.clone()
-        };
-        let queries = snapshot.queries.clone();
-        self.flush(snapshot).await?;
-        Ok(queries)
+        self.update(|history| history.queries.retain(|s| s != query)).await
     }
 
     pub async fn clear(&self) -> AppResult<Vec<String>> {
-        let snapshot = {
-            let mut history = self.inner.lock();
-            history.queries.clear();
-            history.clone()
-        };
-        self.flush(snapshot).await?;
-        Ok(vec![])
+        self.update(|history| history.queries.clear()).await
     }
 
-    async fn flush(&self, snapshot: SearchHistory) -> AppResult<()> {
+    async fn update(&self, edit: impl FnOnce(&mut SearchHistory)) -> AppResult<Vec<String>> {
+        let writer = self.writer.clone().lock_owned().await;
+        let mut snapshot = self.inner.lock().clone();
+        edit(&mut snapshot);
         let path = self.path.clone();
+        let inner = self.inner.clone();
         tokio::task::spawn_blocking(move || {
-            netodia_core::utils::atomic_file::write_json_sync(&path, &snapshot)
+            // Keep the permit even if the caller drops the awaiting future.
+            let _writer = writer;
+            netodia_core::utils::atomic_file::write_json_sync(&path, &snapshot)?;
+            let queries = snapshot.queries.clone();
+            *inner.lock() = snapshot;
+            Ok(queries)
         })
         .await
         .map_err(netodia_core::error::AppError::io_source)?

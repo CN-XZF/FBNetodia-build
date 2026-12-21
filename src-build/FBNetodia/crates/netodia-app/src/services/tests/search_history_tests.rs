@@ -125,3 +125,30 @@ async fn the_cap_and_the_ordering_are_what_reach_disk() -> Result<(), AppError> 
     assert_eq!(reloaded.last().map(String::as_str), Some("q2"));
     Ok(())
 }
+
+#[tokio::test]
+async fn concurrent_edits_finish_with_the_same_disk_and_memory_state() -> Result<(), AppError> {
+    let tmp = TempDir::new()?;
+    let history = store(&tmp).await;
+    history.add("old").await?;
+    let (first, second, clear) =
+        tokio::join!(biased; history.add("one"), history.add("two"), history.clear());
+    assert_eq!(first?, vec!["one", "old"]);
+    assert_eq!(second?, vec!["two", "one", "old"]);
+    assert!(clear?.is_empty());
+    assert!(history.get().is_empty());
+    assert_eq!(store(&tmp).await.get(), history.get());
+    Ok(())
+}
+
+#[tokio::test]
+async fn failed_write_retains_the_last_committed_history() -> Result<(), AppError> {
+    let tmp = TempDir::new()?;
+    let mut history = store(&tmp).await;
+    history.add("keep").await?;
+    history.path = tmp.path().join("search_history.json").join("invalid.json");
+    assert!(history.clear().await.is_err());
+    assert_eq!(history.get(), vec!["keep"]);
+    assert_eq!(store(&tmp).await.get(), history.get());
+    Ok(())
+}
