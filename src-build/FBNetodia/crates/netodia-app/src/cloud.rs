@@ -120,8 +120,8 @@ pub async fn fetch_cover_bytes(
     source: &str,
     max_bytes: usize,
 ) -> Option<Vec<u8>> {
-    let url = cover_request_url(source)?;
     static COVER_DOWNLOADS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+    let url = cover_request_url(source)?;
     let _permit = COVER_DOWNLOADS.acquire().await.ok()?;
     log::debug!(target: "flagship_perf", "FBPERF cover_send");
     let response = client.get(url).send().await.ok()?.error_for_status().ok()?;

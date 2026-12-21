@@ -17,7 +17,7 @@ use crate::state::{AppState, PlaybackContext};
 
 pub const CONTRACT_VERSION: u32 = 1;
 
-/// A NetEase guest still has a session generation. Never use an account copied
+/// A `NetEase` guest still has a session generation. Never use an account copied
 /// from a browse row to decide whether a response belongs to the live session.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SourceScope {
@@ -89,7 +89,7 @@ pub enum SearchFailure {
 }
 
 /// The occurrence is scoped to this source and queue revision. A repeated
-/// track has one TrackKey and a distinct occurrence for each queue entry.
+/// track has one `TrackKey` and a distinct occurrence for each queue entry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct QueueEntry {
     pub occurrence: usize,

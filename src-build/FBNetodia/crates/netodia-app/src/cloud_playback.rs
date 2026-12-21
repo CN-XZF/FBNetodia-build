@@ -1239,6 +1239,10 @@ impl CloudPlayback {
         }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "The handoff keeps session validation and decoder installation together"
+    )]
     async fn play_reserved_with_ticket(
         &self,
         request: ReservedPlayback,

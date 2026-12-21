@@ -104,15 +104,19 @@ impl Platform {
             ),
             Login::QrPhoneOrEmail => match op {
                 Op::Login | Op::Search | Op::Lyrics | Op::Play => true,
-                Op::ReadLibrary | Op::FavoriteTrack | Op::SubscribePlaylist => signed_in,
-                Op::UnsubscribePlaylist => signed_in,
+                Op::ReadLibrary
+                | Op::FavoriteTrack
+                | Op::SubscribePlaylist
+                | Op::UnsubscribePlaylist => signed_in,
                 Op::AddTrack
                 | Op::RemoveTrack
                 | Op::ReorderTracks
                 | Op::AggregateSearch
                 | Op::Preview
-                | Op::PremiumQuality => false,
-                Op::EditTracks | Op::Mix | Op::Website => false,
+                | Op::PremiumQuality
+                | Op::EditTracks
+                | Op::Mix
+                | Op::Website => false,
             },
         }
     }
