@@ -81,6 +81,7 @@ impl Platform {
     /// The connector is the upper bound. A verified session cannot extend it.
     /// Public catalog and stream requests still need a positive resource check
     /// from the provider before any result can be used.
+    #[expect(clippy::match_same_arms, reason = "Keep permission groups explicit for policy review")]
     pub fn allows(self, op: Operation, signed_in: bool, resource: bool) -> bool {
         use Operation as Op;
         if !resource {
@@ -104,19 +105,15 @@ impl Platform {
             ),
             Login::QrPhoneOrEmail => match op {
                 Op::Login | Op::Search | Op::Lyrics | Op::Play => true,
-                Op::ReadLibrary
-                | Op::FavoriteTrack
-                | Op::SubscribePlaylist
-                | Op::UnsubscribePlaylist => signed_in,
+                Op::ReadLibrary | Op::FavoriteTrack | Op::SubscribePlaylist => signed_in,
+                Op::UnsubscribePlaylist => signed_in,
                 Op::AddTrack
                 | Op::RemoveTrack
                 | Op::ReorderTracks
                 | Op::AggregateSearch
                 | Op::Preview
-                | Op::PremiumQuality
-                | Op::EditTracks
-                | Op::Mix
-                | Op::Website => false,
+                | Op::PremiumQuality => false,
+                Op::EditTracks | Op::Mix | Op::Website => false,
             },
         }
     }
