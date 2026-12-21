@@ -51,6 +51,7 @@ pub fn amplitude_to_volume(amplitude: f64) -> u32 {
     (amplitude.clamp(0.0, 1.0) * 100.0).round() as u32
 }
 
+#[allow(clippy::struct_excessive_bools, reason = "Independent playback preferences and transport flags")]
 pub struct PlayerState {
     pub status: PlaybackStatus,
     /// Track currently on the deck, if any.
