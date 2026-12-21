@@ -22,7 +22,7 @@ class WindowsPipeline(unittest.TestCase):
         self.assertNotIn("Compress-Archive", workflow)
         checks = ["cargo metadata --locked --no-deps", "cargo fmt --all -- --check",
                   "cargo clippy --all-targets --locked --workspace -- -D warnings",
-                  "cargo test --locked --workspace",
+                  "cargo test --locked --workspace --no-fail-fast",
                   "cargo build --release -p netodia --target x86_64-pc-windows-msvc --locked",
                   "python -B scripts/windows_portable.py", "actions/upload-artifact@",
                   "name: FengBroMusic-Windows-x64", "path: portable/"]

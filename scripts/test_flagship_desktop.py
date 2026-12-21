@@ -11,6 +11,21 @@ FIXTURE = ROOT / "docs/feng-bro-music/flagship/fixture-v1.json"
 
 
 class DesktopContractTests(unittest.TestCase):
+    def test_playlist_file_checks_follow_the_live_tab_and_expire_on_leave(self):
+        playlists = CRATES / "netodia-views/src/ui/playlists"
+        detail = (playlists / "detail.rs").read_text(encoding="utf-8")
+        lifecycle = (playlists / "callbacks/lifecycle.rs").read_text(encoding="utf-8")
+        callers, worker = detail.split("fn check_local_files(", 1)
+        scan = "check_local_files(&runtime, &ui, &playlists_ui, request);"
+        self.assertEqual(callers.count(scan), 2)
+        self.assertNotIn(scan, callers.split("on_applied(&ui);", 1)[0])
+        self.assertEqual(" ".join(callers.split()).count("if on_screen { " + scan + " }"), 2)
+        self.assertIn("pu.file_check.load(Ordering::Acquire) == check", worker)
+        self.assertIn("current(&pu) && tab_is_mounted(&ui, MyLibraryTab::Playlists)", worker)
+        leave = lifecycle.split("pu.set_section_active(active);", 1)[1].split("}", 1)[0]
+        self.assertIn("if !active {", leave)
+        self.assertIn("pu.file_check.fetch_add(", leave)
+
     def test_search_timer_and_empty_state_use_the_committed_keyword_rules(self):
         search = CRATES / "netodia-views/src/ui/search/callbacks"
         view = (CRATES / "netodia-ui/ui/views/search-view.slint").read_text()

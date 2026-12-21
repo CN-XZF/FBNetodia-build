@@ -81,7 +81,7 @@ jobs:
         run: cargo clippy --all-targets --locked --workspace -- -D warnings
 
       - name: Run all workspace tests including the device-free scan
-        run: cargo test --locked --workspace
+        run: cargo test --locked --workspace --no-fail-fast
 
       - name: Compile Feng Bro Music
         run: cargo build --release -p netodia --target x86_64-pc-windows-msvc --locked

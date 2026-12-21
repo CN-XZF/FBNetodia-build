@@ -939,16 +939,25 @@ fn the_subtitled_heroes_share_one_collapsing_line() {
          layout child that binds one is dropped from its parent's layout info"
     );
 
-    // The two facts that reach it. The band is data-agnostic, so which entity
-    // owns a second line is the sheet's ternary and nowhere else.
-    let sheet: String = SHEET.split_whitespace().collect::<Vec<_>>().join(" ");
-    for fact in ["AlbumDetail.album.artist_name", "PlaylistDetail.playlist.description"] {
-        assert!(
-            sheet.contains(&format!("? {fact}")),
-            "my-library-view.slint must feed `{fact}` into the band's `subtitle` — the band \
-             spells no entity of its own"
-        );
-    }
+    // The playlist source stays visible even without a description. Only a
+    // non-empty description adds the separator and the rest of the line.
+    let subtitle = SHEET
+        .split_once("subtitle:")
+        .and_then(|(_, rest)| rest.split_once(';'))
+        .map_or("", |(binding, _)| binding);
+    let expected = r#"
+        root.hero-album ? AlbumDetail.album.artist_name
+        : root.hero-playlist ? (PlaylistDetail.cloud-collection
+            ? @tr("NetEase Music") : @tr("Local playlists"))
+            + (PlaylistDetail.playlist.description == ""
+                ? "" : " · " + PlaylistDetail.playlist.description)
+        : ""
+    "#;
+    assert_eq!(
+        subtitle.split_whitespace().collect::<Vec<_>>(),
+        expected.split_whitespace().collect::<Vec<_>>(),
+        "the shared subtitle must show the album artist or the playlist source and description"
+    );
 }
 
 /// Every hero title is one number, and it lives on `Theme`.

@@ -145,6 +145,7 @@ fn wire_section_gate(ui: &AppWindow, state: &AppState, playlists_ui: &Arc<Playli
     ui.global::<Playlists>().on_section_active_changed(move |active| {
         pu.set_section_active(active);
         if !active {
+            pu.file_check.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
             pu.grid_job.lock().cancel();
             pu.mark_dirty();
         }

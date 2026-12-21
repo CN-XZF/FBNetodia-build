@@ -46,6 +46,7 @@ impl TrackDetail for PlaylistsUi {
     }
 
     fn clear_detail(&self) {
+        self.file_check.fetch_add(1, Ordering::AcqRel);
         self.detail.cache.clear();
         self.detail.position_order.lock().clear();
         crate::ui::window_chrome::set_current_playlist_id(-1);
@@ -329,7 +330,6 @@ where
         crate::ui::nav_transition::mark(&ui, enter_from);
         g.set_playlist_id(clamp_i64_to_i32(playlist_id));
         playlists_ui.detail.cache.seat_unfiltered(tracks);
-        check_local_files(&runtime, &ui, &playlists_ui, request);
         // Run after `playlist-id` is set so any global writes the hook performs share this tick
         // with the detail flip — the router then never sees the Playlists grid.
         on_applied(&ui);
@@ -339,6 +339,9 @@ where
         let on_screen = tab_is_mounted(&ui, MyLibraryTab::Playlists);
         crate::ui::hero_chips::publish_playlist(&ui, &detail, fold, on_screen);
         apply_detail_artwork(&ui, &g, pair, /* animate */ true, on_screen);
+        if on_screen {
+            check_local_files(&runtime, &ui, &playlists_ui, request);
+        }
         // Record a browser-style history entry — see `albums::detail::open_album_with`.
         crate::ui::nav_history::record_current(&ui);
         // Reseat the page's shared filter box, which the clear above doesn't reach — same
@@ -516,7 +519,9 @@ pub async fn refresh_detail(
         *playlists_ui.detail.position_order.lock() = position_order_snapshot;
         g.set_loading(false);
         apply_filtered_detail(&g, &playlists_ui);
-        check_local_files(&runtime, &ui, &playlists_ui, request);
+        if on_screen {
+            check_local_files(&runtime, &ui, &playlists_ui, request);
+        }
     });
     Ok(())
 }
@@ -534,9 +539,9 @@ fn check_local_files(
     let pu = pu.clone();
     let check = pu.file_check.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
     runtime.spawn_blocking(move || {
+        // Leaving the tab invalidates the scan. Its section flag can lag a cross-tab open.
         let current = move |pu: &PlaylistsUi| {
             pu.is_local()
-                && pu.section_active()
                 && pu.detail_request.load(Ordering::Acquire) == request
                 && pu.file_check.load(Ordering::Acquire) == check
         };
@@ -553,7 +558,7 @@ fn check_local_files(
             return;
         }
         let _ = weak.upgrade_in_event_loop(move |ui| {
-            if current(&pu) {
+            if current(&pu) && tab_is_mounted(&ui, MyLibraryTab::Playlists) {
                 let detail = ui.global::<PlaylistDetail>();
                 pu.detail.cache.mark_unavailable(&missing, detail.get_unavailable_label().as_str());
                 apply_filtered_detail(&detail, &pu);
