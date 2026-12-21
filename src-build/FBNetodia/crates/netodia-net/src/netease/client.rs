@@ -1031,7 +1031,7 @@ mod tests {
     fn stream_ticket_uses_returned_metadata_and_retains_trial_verdict() -> super::Result<()> {
         let body = serde_json::json!({"data": [
             {"id": 8, "code": 200, "url": "https://example.com/track.flac",
-             "type": "flac", "level": "lossless", "br": 720000, "freeTrialInfo": null},
+             "type": "flac", "level": "lossless", "br": 720_000, "freeTrialInfo": null},
             {"id": 9, "code": 200, "url": "https://example.com/preview.mp3",
              "type": "mp3", "level": "standard", "freeTrialInfo": {"start": 0, "end": 30}},
             {"id": 10, "code": 403, "url": "https://example.com/refused.mp3"}
