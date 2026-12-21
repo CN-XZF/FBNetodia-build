@@ -187,7 +187,7 @@ fn start_qr_login(
     }
     set_qr_state(&weak, &controller, generation, 1, true, None, None);
 
-    state.runtime.spawn(async move {
+    state.runtime.clone().spawn(async move {
         let key = tokio::select! {
             () = cancellation.cancelled() => return,
             result = state.cloud_playback.begin_qr_login(automatic) => match result {
