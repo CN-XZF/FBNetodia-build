@@ -73,7 +73,10 @@ fn the_logs_branch_prints_the_resolved_logs_dir() -> std::io::Result<()> {
     assert!(output.status.success(), "`--logs` exited {:?}", output.status.code());
 
     let printed = String::from_utf8_lossy(&output.stdout);
-    assert_eq!(PathBuf::from(printed.trim()), root.join("logs"));
+    // Windows can expose the same temp directory via a DOS alias or a long path.
+    let reported = PathBuf::from(printed.trim());
+    assert!(reported.is_absolute());
+    assert_eq!(reported.canonicalize()?, root.join("logs").canonicalize()?);
     assert!(root.join("logs").is_dir(), "`--logs` resolves paths, which creates them");
     Ok(())
 }
