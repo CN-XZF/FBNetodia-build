@@ -1,4 +1,4 @@
-//! One disposable WebView2 STA per QQ session. The UI owns the only command sender.
+//! One disposable `WebView2` STA per QQ session. The UI owns the only command sender.
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc;
