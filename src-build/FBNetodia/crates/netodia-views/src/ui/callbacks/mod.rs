@@ -21,6 +21,8 @@ mod home;
 pub(in crate::ui) mod index_persist;
 mod library_settings;
 mod now_playing;
+#[cfg(target_os = "windows")]
+mod qq_profile;
 mod tags;
 pub(in crate::ui) mod track_detail;
 pub(in crate::ui) mod track_list;
@@ -386,6 +388,8 @@ fn wire_set_playback_speed(player: &Player<'_>, state: &AppState) {
 /// see.
 fn wire_persist_selected_index(ui: &AppWindow, state: &AppState) {
     home::wire(ui, state);
+    #[cfg(target_os = "windows")]
+    qq_profile::wire(ui);
     crate::ui::nav_history::wire_list_positions(ui, state);
     let nav = ui.global::<Nav>();
     let services = &netodia_app::platforms::SERVICES;

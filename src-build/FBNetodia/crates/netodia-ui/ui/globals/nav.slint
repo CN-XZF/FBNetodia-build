@@ -33,13 +33,34 @@ export global Nav {
     callback save-track-list-offset(string, length, string);
     callback save-track-list-focus(string, string);
     callback open-platform(int);
+    // This is a separate, session-local account surface. No NetEase IDs enter it.
+    in-out property <bool> qq-library;
+    in-out property <bool> qq-connected;
+    in-out property <bool> qq-created;
+    in-out property <int> qq-epoch;
+    in-out property <bool> qq-reader;
+    in-out property <bool> qq-busy;
+    in-out property <bool> qq-failed;
+    in-out property <[HomeItem]> qq-lists;
+    callback read-qq-lists(bool);
+    callback clear-qq-lists();
     // Rust publishes domain labels and browser access in the same provider order.
     in-out property <[string]> platform-domains: ["", "", "", ""];
     in-out property <[bool]> platform-website-enabled: [false, false, false, false];
     in-out property <bool> narrow-window;
     out property <bool> rail-compact: root.sidebar-collapsed || root.narrow-window;
 
+    public function open-qq() {
+        if !root.qq-reader { return; }
+        root.qq-library = true;
+        SettingsPage.clear-search();
+        root.now-playing-open = false;
+        root.pending-enter-from = NavEnterFrom.above;
+        root.selected-index = 9;
+        root.persist-selected-index(9);
+    }
     public function open-account() {
+        root.qq-library = false;
         SettingsPage.clear-search();
         SettingsPage.tab-idx = SettingsPage.tab-services;
         SettingsPage.tab-changed(SettingsPage.tab-services);

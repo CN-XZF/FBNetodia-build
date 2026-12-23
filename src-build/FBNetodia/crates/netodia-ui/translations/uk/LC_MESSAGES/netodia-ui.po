@@ -3196,3 +3196,11 @@ msgstr "Помилка синхронізації"
 
 msgid "Playlist changed on NetEase. Refresh to review."
 msgstr "Список у NetEase змінився. Оновіть для перегляду."
+
+#: ui/views/settings/pages/services-page.slint
+msgid "My playlists · Read-only preview"
+msgstr "Мої плейлисти · Лише читання"
+
+#: ui/views/qq-library.slint
+msgid "Could not open or read QQ Music. Check WebView2 and retry."
+msgstr "Не вдалося відкрити або прочитати QQ Music. Перевірте WebView2 і повторіть спробу."

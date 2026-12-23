@@ -40,7 +40,8 @@ libc.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys.workspace = true
-windows.workspace = true
+windows = { workspace = true, features = ["Win32_System_LibraryLoader"] }
+webview2-com = "=0.39.1"
 
 [target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
 tray-icon.workspace = true

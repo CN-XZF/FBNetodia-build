@@ -3181,3 +3181,11 @@ msgstr "Αποτυχία συγχρονισμού"
 
 msgid "Playlist changed on NetEase. Refresh to review."
 msgstr "Η λίστα άλλαξε στο NetEase. Ανανεώστε για έλεγχο."
+
+#: ui/views/settings/pages/services-page.slint
+msgid "My playlists · Read-only preview"
+msgstr "Οι λίστες μου · Μόνο ανάγνωση"
+
+#: ui/views/qq-library.slint
+msgid "Could not open or read QQ Music. Check WebView2 and retry."
+msgstr "Αποτυχία πρόσβασης στο QQ Music. Ελέγξτε το WebView2 και δοκιμάστε ξανά."

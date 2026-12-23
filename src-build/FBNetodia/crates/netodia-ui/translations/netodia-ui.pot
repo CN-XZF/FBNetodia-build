@@ -3177,3 +3177,11 @@ msgstr ""
 
 msgid "Playlist changed on NetEase. Refresh to review."
 msgstr ""
+
+#: ui/views/settings/pages/services-page.slint
+msgid "My playlists · Read-only preview"
+msgstr ""
+
+#: ui/views/qq-library.slint
+msgid "Could not open or read QQ Music. Check WebView2 and retry."
+msgstr ""

@@ -11,11 +11,12 @@ import { OverlayScrollbar } from "../components/overlay-scrollbar.slint";
 // Single nav row. Prepares its destination before changing the selected section.
 component SidebarItem inherits Rectangle {
     in property <int> index;
+    in property <bool> qq;
     in property <string> label;
     in property <string> icon;
     in property <int> library-tab: -1;
     in property <int> category: -1;
-    private property <int> tip-id: root.index * 100 + (root.library-tab + 1) * 10 + root.category + 1;
+    private property <int> tip-id: root.qq ? 9901 : root.index * 100 + (root.library-tab + 1) * 10 + root.category + 1;
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.activate(); }
@@ -23,7 +24,7 @@ component SidebarItem inherits Rectangle {
     height: Theme.rail-row;
     background: transparent;
 
-    private property <bool> selected: Nav.selected-index == root.index
+    private property <bool> selected: Nav.selected-index == root.index && (root.index != 9 || root.qq == Nav.qq-library)
         && (root.library-tab < 0 || MyLibrary.tab-idx == root.library-tab)
         && (root.category < 0 || Playlists.category == root.category
             || (root.category == 2 && Playlists.category == 3));
@@ -109,6 +110,8 @@ component SidebarItem inherits Rectangle {
     }
 
     function activate() {
+        if root.qq { Nav.open-qq(); return; }
+        Nav.qq-library = false;
         Nav.pending-enter-from = NavEnterFrom.above;
         Nav.now-playing-open = false;
         if (root.category >= 0) {
@@ -272,6 +275,10 @@ export component Sidebar inherits Rectangle {
                     overflow: elide;
                 }
                 SidebarItem { index: 3; library-tab: MyLibrary.tab-playlists; category: Playlists.local-category; label: @tr("Local playlists"); icon: "queue_music"; }
+                if Nav.qq-reader: SidebarItem {
+                    index: 9; qq: true; icon: "library_music";
+                    label: "QQ音乐 · " + (Nav.qq-connected ? @tr("Playlists") : @tr("Sign in"));
+                }
                 if !Nav.rail-compact: Text {
                     text: @tr("NetEase Music") + " · "
                         + (CloudAccount.logged-in ? CloudAccount.account-name : @tr("Signed out"));

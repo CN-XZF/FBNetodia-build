@@ -66,6 +66,7 @@ import { CloudEntityDetailView } from "views/favorites/cloud-entity-detail-view.
 import { RecentlyPlayedView } from "views/recently-played-view.slint";
 import { BrowseView } from "views/browse-view.slint";
 import { SearchView } from "views/search-view.slint";
+import { QqLibrary } from "views/qq-library.slint";
 import { SettingsView } from "views/settings-view.slint";
 import { NowPlayingView } from "views/now-playing-view.slint";
 import { MiniPlayerView } from "views/mini-player.slint";
@@ -208,6 +209,7 @@ export component AppWindow inherits Window {
     changed watched-nav-idx => {
         CompositeScroll.reset();
         if (self.watched-nav-idx != 9) {
+            Nav.qq-library = false;
             SettingsPage.clear-search();
         }
         // My Library's band holds its hero across a tab leave, so a *nav* change is the only thing
@@ -225,7 +227,7 @@ export component AppWindow inherits Window {
     property <bool> watched-qr-login-page-active:
         self.watched-nav-idx == 9 && !Nav.now-playing-open
         && SettingsPage.tab-idx == SettingsPage.tab-services
-        && SettingsPage.search-query == "" && CloudAccount.qr-mode;
+        && !Nav.qq-library && SettingsPage.search-query == "" && CloudAccount.qr-mode;
     changed watched-qr-login-page-active => {
         CloudAccount.qr-page-active-changed(self.watched-qr-login-page-active);
     }
@@ -645,7 +647,8 @@ export component AppWindow inherits Window {
                         enter-from: Nav.pending-enter-from;
                         replay-key: "cloud-return:" + CloudEntityDetail.return-tick;
                         replay-slide: false;
-                        SettingsView { width: 100%; height: 100%; }
+                        if !Nav.qq-library: SettingsView { width: 100%; height: 100%; }
+                        if Nav.qq-library: QqLibrary { width: 100%; height: 100%; }
                     }
                     if Nav.selected-index != 0
                         && Nav.selected-index != 1

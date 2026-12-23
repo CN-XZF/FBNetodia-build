@@ -37,6 +37,36 @@ class PlatformContracts(unittest.TestCase):
         self.assertIn("Platform::website(index)", source(VIEWS / "callbacks/mod.rs"))
         self.assertNotIn("https://", page)
 
+    def test_qq_preview_is_explicit_and_separate_from_cloud_accounts(self):
+        adapter = CRATES / "netodia-platform/src/services/platform"
+        window = source(adapter / "qq_profile.rs")
+        reader = source(adapter / "qq_profile.js")
+        callback = source(VIEWS / "callbacks/qq_profile.rs")
+        page = source(UI / "views/settings/pages/services-page.slint")
+        library = source(UI / "views/qq-library.slint")
+        self.assertIn("Nav.open-qq()", page)
+        self.assertIn("Nav.read-qq-lists(false)", library)
+        self.assertIn("Nav.read-qq-lists(true)", library)
+        self.assertIn("Nav.clear-qq-lists()", library)
+        self.assertIn("epoch != nav.get_qq_epoch()", callback)
+        self.assertIn("close.borrow_mut().take()", callback)
+        self.assertIn("!Nav.qq-library", source(UI / "app-window.slint"))
+        self.assertIn("!nav.get_qq_library()", source(VIEWS / "settings/netease_account.rs"))
+        self.assertIn("if Nav.qq-library: QqLibrary", source(UI / "app-window.slint"))
+        self.assertIn("Nav.clear-qq-lists()", page)
+        self.assertIn("Nav.qq-reader", page)
+        self.assertIn("SetIsInPrivateModeEnabled(true)", window)
+        self.assertIn("SetIsWebMessageEnabled(false)", window)
+        self.assertIn("SetAreHostObjectsAllowed(false)", window)
+        self.assertIn("if !personal_page(&before)", window)
+        self.assertIn("source(view)? != before", window)
+        self.assertIn("if nav.get_qq_busy()", callback)
+        self.assertNotIn("CloudAccount", callback)
+        self.assertNotIn("state.cloud", callback)
+        for token in ["document.cookie", "localStorage", "sessionStorage", "fetch(",
+                      "XMLHttpRequest", "contentWindow", "innerHTML", "postMessage"]:
+            self.assertNotIn(token, reader)
+
     def test_qr_polling_is_scoped_to_the_visible_account_form(self):
         shell = source(UI / "app-window.slint")
         active = shell.split("watched-qr-login-page-active:", 1)[1].split(";", 1)[0]

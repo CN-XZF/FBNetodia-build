@@ -23,6 +23,8 @@ pub mod dwm_titlebar;
 pub mod install_kind;
 pub mod logging;
 #[cfg(target_os = "windows")]
+pub mod qq_profile;
+#[cfg(target_os = "windows")]
 mod registry;
 pub mod single_instance;
 #[cfg(target_os = "linux")]

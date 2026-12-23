@@ -32,12 +32,12 @@ export component ServicesPage inherits Rectangle {
         return SettingsPage.row-visible(@tr("Services"), root.websites,
             names + " " + Nav.platform-domains[index] + " " + @tr("Website only. No in-app sign-in or sync."), SettingsPage.search-query);
     }
-    private property <bool> show-qq: matches-service(0, "QQ音乐 QQ Music");
+    private property <bool> show-qq: matches-service(0, "QQ音乐 QQ Music 扫码 歌单 QR Playlists");
     private property <bool> show-kugou: matches-service(1, "酷狗音乐 Kugou");
     private property <bool> show-spotify: matches-service(2, "Spotify");
     private property <bool> show-qishui: matches-service(3, "汽水音乐 Qishui");
-    private property <bool> show-links: root.show-qq || root.show-kugou || root.show-spotify || root.show-qishui;
-    out property <bool> has-matches: lyrics.has-matches || account.has-matches || root.show-links;
+    private property <bool> show-links: (root.show-qq && !Nav.qq-reader) || root.show-kugou || root.show-spotify || root.show-qishui;
+    out property <bool> has-matches: lyrics.has-matches || account.has-matches || root.show-qq || root.show-links;
 
     // See `library-page.slint` for why the cards live in columns that place
     // themselves.
@@ -50,9 +50,27 @@ export component ServicesPage inherits Rectangle {
             spacing: Theme.pad-lg;
 
             account := NeteaseAccountSection { tab-name: @tr("Services"); }
+            if root.show-qq && Nav.qq-reader: SectionCard {
+                title: "QQ音乐";
+                SettingRow {
+                    icon: "library_music";
+                    label: @tr("My playlists · Read-only preview");
+                    description: Nav.qq-busy ? @tr("Connecting…") : Nav.qq-connected
+                        ? @tr("Playlists") + " · " + Nav.qq-lists.length : @tr("Signed out");
+                    SectionButton {
+                        label: Nav.qq-connected ? @tr("Playlists") : @tr("Sign in");
+                        clicked => { Nav.open-qq(); }
+                    }
+                    if Nav.qq-connected: SectionButton {
+                        label: @tr("Sign out");
+                        primary: false;
+                        clicked => { Nav.clear-qq-lists(); }
+                    }
+                }
+            }
             if root.show-links: SectionCard {
                 title: root.websites;
-                if root.show-qq: WebsiteService {
+                if root.show-qq && !Nav.qq-reader: WebsiteService {
                     service-index: 0;
                     label: "QQ音乐";
                     reason: @tr("Windows music service authorization pending.");

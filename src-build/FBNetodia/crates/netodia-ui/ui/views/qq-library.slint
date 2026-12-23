@@ -1,0 +1,116 @@
+import { Nav } from "../globals/nav.slint";
+import { Theme } from "../theme.slint";
+import { ScrollView } from "../components/touch-scroll-view.slint";
+import { OverlayScrollbar } from "../components/overlay-scrollbar.slint";
+import { SectionButton } from "../components/settings/section-button.slint";
+import { MaterialIcon } from "../components/material-icon.slint";
+
+export component QqLibrary inherits Rectangle {
+    background: Theme.mantle;
+    VerticalLayout {
+        padding: Theme.pad-lg;
+        spacing: Theme.pad-md;
+        HorizontalLayout {
+            spacing: Theme.pad-sm;
+            Text {
+                text: "QQ音乐";
+                font-size: Theme.font-size-lg * 1.5;
+                font-weight: 700;
+                color: Theme.text;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            if Nav.qq-connected && !Nav.qq-busy: SectionButton {
+                label: @tr("Refresh");
+                primary: false;
+                clicked => { Nav.read-qq-lists(Nav.qq-created); }
+            }
+            if Nav.qq-connected || Nav.qq-busy: SectionButton {
+                label: Nav.qq-connected ? @tr("Sign out") : @tr("Cancel");
+                primary: false;
+                clicked => { Nav.clear-qq-lists(); }
+            }
+        }
+        if !Nav.qq-connected: VerticalLayout {
+            alignment: center;
+            spacing: Theme.pad-md;
+            Text {
+                text: Nav.qq-failed ? @tr("Could not open or read QQ Music. Check WebView2 and retry.")
+                    : Nav.qq-busy ? @tr("Connecting…") : @tr("My playlists · Read-only preview");
+                color: Nav.qq-failed ? Theme.danger : Theme.subtext0;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            if !Nav.qq-busy: HorizontalLayout {
+                alignment: center;
+                SectionButton {
+                    label: @tr("Sign in") + " · y.qq.com";
+                    clicked => { Nav.read-qq-lists(false); }
+                }
+            }
+        }
+        if Nav.qq-connected: HorizontalLayout {
+            spacing: Theme.pad-sm;
+            alignment: start;
+            SectionButton {
+                label: @tr("Collected playlists");
+                primary: !Nav.qq-created;
+                button-enabled: !Nav.qq-busy;
+                clicked => { Nav.read-qq-lists(false); }
+            }
+            SectionButton {
+                label: @tr("Created playlists");
+                primary: Nav.qq-created;
+                button-enabled: !Nav.qq-busy;
+                clicked => { Nav.read-qq-lists(true); }
+            }
+        }
+        if Nav.qq-connected: Text {
+            text: Nav.qq-busy ? @tr("Loading…") : Nav.qq-lists.length == 0
+                ? @tr("No playlists yet") : @tr("My playlists · Read-only preview") + " · " + Nav.qq-lists.length;
+            color: Theme.subtext0;
+            font-size: Theme.font-size-sm;
+        }
+        if Nav.qq-connected && !Nav.qq-busy: Rectangle {
+            vertical-stretch: 1;
+            sv := ScrollView {
+                vertical-scrollbar-policy: always-off;
+                horizontal-scrollbar-policy: always-off;
+                VerticalLayout {
+                    alignment: start;
+                    spacing: Theme.pad-sm;
+                    padding-right: Theme.scrollbar-slot;
+                    for item in Nav.qq-lists: Rectangle {
+                        height: 68px;
+                        border-radius: Theme.radius-lg;
+                        background: Theme.surface0;
+                        HorizontalLayout {
+                            padding: Theme.pad-md;
+                            spacing: Theme.pad-md;
+                            VerticalLayout {
+                                alignment: center;
+                                MaterialIcon { name: "queue_music"; icon-color: Theme.accent; }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                Text { text: item.label; color: Theme.text; font-weight: 600; overflow: elide; min-width: 0px; }
+                                Text { text: "QQ音乐 · " + item.original; color: Theme.subtext0; font-size: Theme.font-size-sm; }
+                            }
+                        }
+                    }
+                }
+            }
+            OverlayScrollbar {
+                horizontal: false;
+                x: parent.width - self.width;
+                width: Theme.scrollbar-slot;
+                height: parent.height;
+                visible-size: sv.visible-height;
+                content-size: sv.viewport-height;
+                offset: -sv.viewport-y;
+                scroll-to(o) => { sv.viewport-y = -o; }
+            }
+        }
+    }
+}

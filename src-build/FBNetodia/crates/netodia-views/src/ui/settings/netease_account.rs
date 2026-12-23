@@ -158,6 +158,7 @@ fn qr_page_is_active(ui: &AppWindow) -> bool {
     let nav = ui.global::<Nav>();
     let settings = ui.global::<SettingsPage>();
     nav.get_selected_index() == NAV_SETTINGS
+        && !nav.get_qq_library()
         && !nav.get_now_playing_open()
         && settings.get_tab_idx() == settings.get_tab_services()
         && settings.get_search_query().is_empty()
