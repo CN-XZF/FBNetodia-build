@@ -4248,6 +4248,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tray-icon",
+ "url",
  "webview2-com",
  "windows 0.62.2",
  "windows-sys 0.61.2",

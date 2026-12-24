@@ -66,6 +66,16 @@ fn landing(url: &str) -> bool {
 
 const RESIZE: u32 = WM_APP + 11;
 
+fn allowed_navigation(candidate: &str) -> bool {
+    url::Url::parse(candidate).is_ok_and(|parsed| {
+        parsed.scheme() == "https"
+            && parsed.host_str() == Some("y.qq.com")
+            && parsed.port().is_none()
+            && parsed.username().is_empty()
+            && parsed.password().is_none()
+    })
+}
+
 fn personal_page(url: &str) -> bool {
     matches!(
         url.strip_suffix('/').unwrap_or(url),
@@ -146,7 +156,7 @@ fn configure(view: &ICoreWebView2) -> Result<()> {
                     let mut uri = PWSTR::null();
                     args.Uri(&raw mut uri)?;
                     let url = CoTaskMemPWSTR::from(uri).to_string();
-                    if !url.starts_with("https://y.qq.com/") {
+                    if !allowed_navigation(&url) {
                         args.SetCancel(true)?;
                     }
                 }
@@ -398,6 +408,24 @@ mod tests {
         assert!(!Tab::Collected.matches(CREATED));
         assert!(!Tab::Created.matches(FAVORITES));
         assert!(!landing("https://y.qq.com/n/ryqq_v2/playlist/123"));
+    }
+
+    #[test]
+    fn navigation_requires_the_exact_music_origin() {
+        assert!(allowed_navigation(PROFILE));
+        assert!(allowed_navigation(FAVORITES));
+        assert!(allowed_navigation(CREATED));
+        for invalid in [
+            "http://y.qq.com/",
+            "https://y.qq.com.example.org/",
+            "https://y.qq.com@other.example/",
+            "https://other.example@y.qq.com/",
+            "https://y.qq.com:8443/",
+            "https://",
+            "about:blank",
+        ] {
+            assert!(!allowed_navigation(invalid));
+        }
     }
 
     #[test]
