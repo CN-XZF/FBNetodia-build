@@ -56,7 +56,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use netodia_audio::player::source::audio::SampleRate;
+use netodia_audio::player::source::audio::{SampleRate, Shape};
 use netodia_core::error::{self, AppError};
 use netodia_core::utils::toast::{self, ToastKind};
 
@@ -261,8 +261,33 @@ impl AudioOutput {
     fn unopened(voices: usize, health: Arc<AudioStreamHealth>) -> Result<(Self, Target), AppError> {
         let host = cpal::default_host();
         let target = device::default_target(&host)?;
-        let (mixer, pull) = mixer::pair(voices, target.default_shape()?);
-        let output = Self {
+        let output = Self::with_shape(voices, health, host, target.default_shape()?);
+        Ok((output, target))
+    }
+
+    /// Keep the picker usable on an ASIO-only system or when the default endpoint is busy.
+    /// The placeholder only sizes the parked mixer. Every stream reshapes it before pulling.
+    #[cfg(target_os = "windows")]
+    pub fn parked_for_asio(voices: usize, health: Arc<AudioStreamHealth>) -> Self {
+        use netodia_audio::player::source::audio::ChannelCount;
+
+        let shape = Shape {
+            channels: ChannelCount::new(2).unwrap_or(ChannelCount::MIN),
+            rate: SampleRate::new(48_000).unwrap_or(SampleRate::MIN),
+        };
+        let mut output = Self::with_shape(voices, health, cpal::default_host(), shape);
+        output.park();
+        output
+    }
+
+    fn with_shape(
+        voices: usize,
+        health: Arc<AudioStreamHealth>,
+        host: cpal::Host,
+        shape: Shape,
+    ) -> Self {
+        let (mixer, pull) = mixer::pair(voices, shape);
+        Self {
             stream: None,
             request: OutputRequest::default(),
             status: Arc::default(),
@@ -271,8 +296,7 @@ impl AudioOutput {
             host,
             feed: Feed::new(pull, health),
             mixer,
-        };
-        Ok((output, target))
+        }
     }
 
     /// Write `hold` of silence after a reopen onto a new rate, held under [`MAX_RESYNC_HOLD`].

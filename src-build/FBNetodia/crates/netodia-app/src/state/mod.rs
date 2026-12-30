@@ -172,10 +172,21 @@ impl AppState {
         // The error callback records into counters rather than logging, because cpal calls it on
         // the output worker thread; `player::playback::stream_health` argues that.
         let audio_health = Arc::new(AudioStreamHealth::default());
-        let audio_output = open_output(&settings, audio_health.clone())?;
+        let audio_output = open_output(&settings, audio_health.clone());
+        #[cfg(target_os = "windows")]
+        let audio_output = audio_output.or_else(|error| {
+            if netodia_playback::player::playback::output::asio_devices().is_empty() {
+                return Err(error);
+            }
+            log::warn!(
+                "Default output unavailable, keeping ASIO selection available: {}",
+                describe(&error)
+            );
+            Ok(AudioOutput::parked_for_asio(DECK_COUNT, audio_health.clone()))
+        });
         // The runtime handle is only used to schedule the deferred half of a
         // faded pause / stop (arm the ramp now, pause the decks once it lands).
-        let engine = Arc::new(PlaybackEngine::with_output(audio_output, runtime.clone())?);
+        let engine = Arc::new(PlaybackEngine::with_output(audio_output?, runtime.clone())?);
 
         Self::init_backend(paths, runtime, settings, engine, audio_health, None).await
     }
@@ -373,6 +384,10 @@ fn open_output(
     health: Arc<AudioStreamHealth>,
 ) -> AppResult<AudioOutput> {
     let choice = settings.output.output_choice();
+    #[cfg(target_os = "windows")]
+    if choice.mode == OutputMode::Asio {
+        return Ok(AudioOutput::parked_for_asio(DECK_COUNT, health));
+    }
     if choice.mode != OutputMode::Shared {
         log::info!("Audio output: parked until the first play claims the device");
         return AudioOutput::open_parked(DECK_COUNT, health);

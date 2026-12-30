@@ -192,6 +192,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn asio_boot_requires_no_default_endpoint_or_driver() {
+        let health = std::sync::Arc::default();
+        let output = super::super::AudioOutput::parked_for_asio(2, health);
+        assert!(output.is_parked());
+        assert!(output.negotiated().is_none());
+    }
+
+    #[test]
     fn channel_order_and_mono_are_preserved() {
         let data = [0.25, -0.5, 0.75, -1.0];
         let mut out = [0.0; 2];
