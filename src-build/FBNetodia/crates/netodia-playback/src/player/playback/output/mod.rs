@@ -434,7 +434,10 @@ impl AudioOutput {
             match asio::open(name, &self.feed) {
                 Ok(session) => return Ok(Stream::Asio(session)),
                 Err(reason) => {
-                    log::warn!("ASIO {name}: {reason}. Falling back to shared WASAPI");
+                    log::warn!(
+                        "ASIO {name}: {}. Falling back to shared WASAPI",
+                        error::describe(&reason)
+                    );
                     toast::notify(ToastKind::ExclusiveRefused, format!("ASIO · {name}"));
                 }
             }

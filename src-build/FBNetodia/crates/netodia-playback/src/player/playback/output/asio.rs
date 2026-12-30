@@ -8,12 +8,14 @@ use std::time::{Duration, Instant};
 use maolan_asio::{Driver, SampleType, StreamConfig, stream::event};
 use netodia_audio::player::source::audio::{ChannelCount, SampleRate, Shape};
 
+use netodia_core::error::{AppError, describe};
+
 use super::{Feed, Negotiated, OutputDevice, OutputFormat};
 
 pub(super) fn devices() -> Vec<OutputDevice> {
     maolan_asio::drivers()
         .unwrap_or_else(|error| {
-            log::warn!("Cannot list ASIO drivers: {error}");
+            log::warn!("Cannot list ASIO drivers: {}", describe(&error));
             Vec::new()
         })
         .into_iter()
@@ -37,7 +39,7 @@ impl Drop for Session {
     }
 }
 
-pub(super) fn open(driver: &str, feed: &Feed) -> Result<Session, String> {
+pub(super) fn open(driver: &str, feed: &Feed) -> Result<Session, AppError> {
     let (stop, done) = mpsc::sync_channel(1);
     let (ready, answer) = mpsc::sync_channel(1);
     let driver = driver.to_owned();
@@ -46,11 +48,14 @@ pub(super) fn open(driver: &str, feed: &Feed) -> Result<Session, String> {
         .name("asio-out".into())
         .spawn(move || {
             if let Err(error) = run(&driver, &feed, &ready, &done) {
-                let _ = ready.send(Err(error.to_string()));
+                let _ = ready.send(Err(AppError::io("Failed to start ASIO playback", error)));
             }
         })
-        .map_err(|e| e.to_string())?;
-    match answer.recv().unwrap_or_else(|e| Err(e.to_string())) {
+        .map_err(|e| AppError::io("Failed to start the ASIO thread", e))?;
+    match answer
+        .recv()
+        .unwrap_or_else(|e| Err(AppError::io("ASIO thread exited before startup", e)))
+    {
         Ok(negotiated) => Ok(Session { stop, worker: Some(worker), negotiated }),
         Err(reason) => {
             let _ = worker.join();
@@ -59,19 +64,19 @@ pub(super) fn open(driver: &str, feed: &Feed) -> Result<Session, String> {
     }
 }
 
-type Error = Box<dyn std::error::Error>;
+type Error = Box<dyn std::error::Error + Send + Sync>;
 
 fn run(
     name: &str,
     feed: &Feed,
-    ready: &SyncSender<Result<Negotiated, String>>,
+    ready: &SyncSender<Result<Negotiated, AppError>>,
     stop: &Receiver<()>,
 ) -> Result<(), Error> {
     let info = maolan_asio::drivers()?
         .into_iter()
         .find(|d| d.name == name)
         .ok_or("ASIO driver missing")?;
-    let com = maolan_asio::com::initialize().map_err(|hr| format!("COM {hr:?}"))?;
+    let com = maolan_asio::com::initialize().map_err(windows::core::Error::from_hresult)?;
     let mut driver = Driver::open(&info, &com)?;
     let (shape, config) = configuration(&driver)?;
     let format = sample_label(driver.channel_info(0, false)?.sample_type);
