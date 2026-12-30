@@ -3193,3 +3193,15 @@ msgstr "Listelerim · Salt okunur"
 #: ui/views/qq-library.slint
 msgid "Could not open or read QQ Music. Check WebView2 and retry."
 msgstr "QQ Music açılamadı veya okunamadı. WebView2 kurulumunu kontrol edip tekrar deneyin."
+
+#: ui/views/settings/output-section.slint
+msgid "Select an ASIO driver. Its sample rate and buffer size apply. If unavailable, playback uses the system default."
+msgstr "ASIO sürücüsünün örnekleme hızı ve arabellek boyutu kullanılır. Sürücü yoksa sistemin varsayılan çıkışı kullanılır."
+
+#: ui/views/settings/output-section.slint
+msgid "No ASIO drivers found"
+msgstr "ASIO sürücüsü bulunamadı"
+
+#: ui/views/settings/output-section.slint
+msgid "Select ASIO driver"
+msgstr "ASIO sürücüsü seç"

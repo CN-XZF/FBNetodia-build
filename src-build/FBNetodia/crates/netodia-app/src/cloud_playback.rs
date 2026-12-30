@@ -1175,7 +1175,10 @@ impl CloudPlayback {
                     || format.fits_sample()
                         && engine.negotiated().is_some_and(|running| {
                             running.shape == shape
-                                && matches!(running.format, OutputFormat::Shared(_))
+                                && matches!(
+                                    running.format,
+                                    OutputFormat::Shared(_) | OutputFormat::Asio(_)
+                                )
                         })
             })
             .await

@@ -13,7 +13,7 @@
 # the gate reads.
 resolver = "3"
 members = ["crates/*"]
-exclude = ["winit", "vendor/i-slint-renderer-femtovg"]
+exclude = ["winit", "vendor/i-slint-renderer-femtovg", "vendor/maolan-asio"]
 
 # Inherited by every package. Release CI prepares this version from the tag;
 # `build-{rpm,appimage,tarball}.sh` read this table's first `version = `, so it stays first.

@@ -3186,3 +3186,15 @@ msgstr "Mes playlists · Lecture seule"
 #: ui/views/qq-library.slint
 msgid "Could not open or read QQ Music. Check WebView2 and retry."
 msgstr "Impossible d’ouvrir ou de lire QQ Music. Vérifiez WebView2 et réessayez."
+
+#: ui/views/settings/output-section.slint
+msgid "Select an ASIO driver. Its sample rate and buffer size apply. If unavailable, playback uses the system default."
+msgstr "Le pilote ASIO définit la fréquence et le tampon. Si le pilote est indisponible, la sortie par défaut prend le relais."
+
+#: ui/views/settings/output-section.slint
+msgid "No ASIO drivers found"
+msgstr "Aucun pilote ASIO détecté"
+
+#: ui/views/settings/output-section.slint
+msgid "Select ASIO driver"
+msgstr "Choisir le pilote ASIO"

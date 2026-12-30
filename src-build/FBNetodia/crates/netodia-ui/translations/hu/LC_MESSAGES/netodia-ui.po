@@ -3188,3 +3188,15 @@ msgstr "Saját listáim · Csak olvasható"
 #: ui/views/qq-library.slint
 msgid "Could not open or read QQ Music. Check WebView2 and retry."
 msgstr "A QQ Music nem nyitható meg vagy nem olvasható. Ellenőrizd a WebView2-t, és próbáld újra."
+
+#: ui/views/settings/output-section.slint
+msgid "Select an ASIO driver. Its sample rate and buffer size apply. If unavailable, playback uses the system default."
+msgstr "Az ASIO illesztőprogram mintavételi frekvenciája és puffermérete érvényes. Ha nem érhető el, az alapértelmezett kimenet működik."
+
+#: ui/views/settings/output-section.slint
+msgid "No ASIO drivers found"
+msgstr "Nincs ASIO illesztőprogram"
+
+#: ui/views/settings/output-section.slint
+msgid "Select ASIO driver"
+msgstr "ASIO illesztőprogram kiválasztása"

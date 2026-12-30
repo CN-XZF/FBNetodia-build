@@ -373,7 +373,7 @@ fn open_output(
     health: Arc<AudioStreamHealth>,
 ) -> AppResult<AudioOutput> {
     let choice = settings.output.output_choice();
-    if choice.mode == OutputMode::Exclusive {
+    if choice.mode != OutputMode::Shared {
         log::info!("Audio output: parked until the first play claims the device");
         return AudioOutput::open_parked(DECK_COUNT, health);
     }

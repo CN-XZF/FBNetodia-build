@@ -72,9 +72,11 @@ export component OutputSection inherits Rectangle {
     }
 
     property <string> mode-label: @tr("Output Mode");
-    property <string> mode-desc: @tr("Exclusive gives Feng Bro Music the audio device alone: other apps can't play through it while Feng Bro Music plays, and the system mixer can't change the sound");
+    property <string> mode-desc: Settings.asio-chosen
+        ? @tr("Select an ASIO driver. Its sample rate and buffer size apply. If unavailable, playback uses the system default.")
+        : @tr("Exclusive gives Feng Bro Music the audio device alone: other apps can't play through it while Feng Bro Music plays, and the system mixer can't change the sound");
 
-    property <string> device-label: Settings.shared-device-supported ? @tr("Output Device")
+    property <string> device-label: Settings.asio-chosen ? "ASIO" : Settings.shared-device-supported ? @tr("Output Device")
         : @tr("Exclusive Device");
     property <string> device-desc: Settings.shared-device-supported
         ? @tr("The sound card Feng Bro Music plays through")
@@ -114,7 +116,7 @@ export component OutputSection inherits Rectangle {
         && row-visible(polling-label, polling-desc);
     property <bool> show-hardware-volume: Settings.exclusive-chosen && Settings.hardware-volume-supported
         && row-visible(hardware-volume-label, hardware-volume-desc);
-    property <bool> show-release: Settings.exclusive-chosen && row-visible(release-label, release-desc);
+    property <bool> show-release: (Settings.exclusive-chosen || Settings.asio-chosen) && row-visible(release-label, release-desc);
     // Exclusive output always follows the file's rate, so the toggle has nothing to add there.
     property <bool> show-follow-rate: Settings.follow-rate-supported && !Settings.exclusive-chosen
         && row-visible(follow-rate-label, follow-rate-desc);
@@ -182,10 +184,9 @@ export component OutputSection inherits Rectangle {
             label: root.mode-label;
             description: root.mode-desc;
             ChipGroup {
-                options: [
-                    @tr("Shared"),
-                    @tr("Exclusive"),
-                ];
+                options: Settings.asio-supported
+                    ? [@tr("Shared"), @tr("Exclusive"), "ASIO"]
+                    : [@tr("Shared"), @tr("Exclusive")];
                 selected-index <=> Settings.output-mode-idx;
                 selected(i) => { Settings.output-mode-changed(i); }
             }
@@ -201,7 +202,9 @@ export component OutputSection inherits Rectangle {
                 options: Settings.output-device-names;
                 options-revision: Settings.output-devices-revision;
                 selected-index <=> Settings.output-device-idx;
-                placeholder: Settings.output-device-missing ? @tr("Not connected") : "";
+                placeholder: Settings.output-device-missing ? @tr("Not connected")
+                    : Settings.asio-chosen ? (Settings.output-device-names.length == 0
+                        ? @tr("No ASIO drivers found") : @tr("Select ASIO driver")) : "";
                 trigger-width: 200px;
                 popup-align-end: true;
                 // The row mounts on arriving at the page, and on choosing exclusive output where it
@@ -401,7 +404,9 @@ export component OutputSection inherits Rectangle {
             StageRow {
                 grade: SignalPathUi.output-grade;
                 label: @tr("Device");
-                value: SignalPathUi.fallback-reason >= 0 && SignalPathUi.refused-by != "" ? @tr("{} refused exclusive output because {}. Playing shared on {}", SignalPathUi.refused-by, root.fallback-text, root.device-text)
+                value: SignalPathUi.asio ? root.device-text + " · " + SignalPathUi.device-period
+                    : Settings.asio-chosen ? "ASIO → WASAPI · " + @tr("{}, shared: the system mixer may still convert it", root.device-text)
+                    : SignalPathUi.fallback-reason >= 0 && SignalPathUi.refused-by != "" ? @tr("{} refused exclusive output because {}. Playing shared on {}", SignalPathUi.refused-by, root.fallback-text, root.device-text)
                     : SignalPathUi.fallback-reason >= 0 ? @tr("{}, shared: exclusive output was refused because {}", root.device-text, root.fallback-text)
                     : !SignalPathUi.exclusive ? @tr("{}, shared: the system mixer may still convert it", root.device-text)
                     : SignalPathUi.output-grade == 0 ? @tr("{}, exclusive", root.device-text)

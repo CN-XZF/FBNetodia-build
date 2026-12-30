@@ -54,6 +54,7 @@ type Shadow = Arc<Mutex<Picked>>;
 pub fn install(ui: &AppWindow, state: &AppState) {
     let g = ui.global::<Settings>();
     g.set_follow_rate_supported(library::playback::FOLLOW_RATE_SUPPORTED);
+    g.set_asio_supported(cfg!(target_os = "windows"));
     g.set_exclusive_supported(library::playback::EXCLUSIVE_SUPPORTED);
     g.set_polling_supported(library::playback::POLLING_SUPPORTED);
     g.set_hardware_volume_supported(library::playback::HARDWARE_VOLUME_SUPPORTED);
@@ -122,7 +123,14 @@ fn install_pickers(ui: &AppWindow, state: &AppState, choice: OutputChoice) {
     let weak = ui.as_weak();
     g.on_list_output_devices(move || list_devices(weak.clone(), &state_list, &shadow_list));
 
-    g.on_output_mode_changed(pick(state, &shadow, Picked::pick_mode));
+    let on_mode = pick(state, &shadow, Picked::pick_mode);
+    let weak = ui.as_weak();
+    g.on_output_mode_changed(move |idx| {
+        on_mode(idx);
+        if let Some(ui) = weak.upgrade() {
+            refresh_picker(&ui);
+        }
+    });
     g.on_output_device_changed(pick(state, &shadow, Picked::pick_device));
     g.on_output_rate_fallback_changed(pick(state, &shadow, Picked::pick_rate_fallback));
     g.on_output_period_changed(pick(state, &shadow, Picked::pick_period));
@@ -145,7 +153,8 @@ fn install_bit_perfect_switch(ui: &AppWindow, state: &AppState, shadow: &Shadow)
     ui.global::<Settings>().on_output_switch_to_bit_perfect(move || {
         let Some(ui) = weak.upgrade() else { return };
         ui.global::<Settings>().set_output_mode_idx(mode_index(OutputMode::Exclusive));
-        shadow.lock().choice.mode = OutputMode::Exclusive;
+        shadow.lock().pick_mode(mode_index(OutputMode::Exclusive));
+        refresh_picker(&ui);
         let ctx = state.playback_ctx();
         let shadow = Arc::clone(&shadow);
         state.persist_blocking("persist bit-perfect switch", move |paths| {
@@ -194,6 +203,14 @@ fn apply(state: &AppState, shadow: &Shadow) {
     });
 }
 
+fn refresh_picker(ui: &AppWindow) {
+    let g = ui.global::<Settings>();
+    g.set_output_device_idx(-1);
+    g.set_output_device_missing(false);
+    g.set_output_device_names(ModelRc::default());
+    g.invoke_list_output_devices();
+}
+
 /// Ask the cards for themselves off the UI thread, then fill the picker, and return the revision
 /// the answer will be published under.
 fn list_devices(weak: Weak<AppWindow>, state: &AppState, shadow: &Shadow) -> i32 {
@@ -202,14 +219,14 @@ fn list_devices(weak: Weak<AppWindow>, state: &AppState, shadow: &Shadow) -> i32
     if !tray_bridge::is_window_visible() {
         return shadow.lock().listing_applied;
     }
-    let revision = {
+    let (revision, asio) = {
         let mut picked = shadow.lock();
         picked.listing_asked = picked.listing_asked.saturating_add(1);
-        picked.listing_asked
+        (picked.listing_asked, picked.choice.mode == OutputMode::Asio)
     };
     let shadow = Arc::clone(shadow);
     state.runtime.spawn_blocking(move || {
-        let devices = library::playback::output_devices();
+        let devices = devices_for_picker(asio);
         // Applied on the UI thread, so a pick resolves against the list on screen and the
         // selection reads the choice as it stands.
         let _ =
@@ -218,11 +235,21 @@ fn list_devices(weak: Weak<AppWindow>, state: &AppState, shadow: &Shadow) -> i32
     revision
 }
 
+fn devices_for_picker(asio: bool) -> Vec<OutputDevice> {
+    if asio {
+        #[cfg(target_os = "windows")]
+        return output::asio_devices();
+        #[cfg(not(target_os = "windows"))]
+        return Vec::new();
+    }
+    library::playback::output_devices()
+}
+
 /// Fill the picker from the listing asked for at `revision`, unless a newer one is on screen.
 fn apply_listing(ui: &AppWindow, shadow: &Shadow, devices: Vec<OutputDevice>, revision: i32) {
     let g = ui.global::<Settings>();
-    let default_label =
-        library::playback::SHARED_DEVICE_SUPPORTED.then(|| g.invoke_output_device_system_default());
+    let default_label = (library::playback::SHARED_DEVICE_SUPPORTED && !g.get_asio_chosen())
+        .then(|| g.invoke_output_device_system_default());
     let Some(listing) = shadow.lock().take_listing(devices, default_label, revision) else {
         return;
     };
@@ -256,7 +283,15 @@ impl Picked {
     }
 
     fn pick_mode(&mut self, idx: i32) {
-        self.choice.mode = mode_from_index(idx);
+        let mode = mode_from_index(idx);
+        if (self.choice.mode == OutputMode::Asio) != (mode == OutputMode::Asio) {
+            self.choice.device = None;
+        }
+        self.choice.mode = mode;
+        // Reject in-flight results from the old backend, even before the new list arrives.
+        self.listing_applied = self.listing_asked.saturating_add(1);
+        self.devices.clear();
+        self.default_label = None;
     }
 
     /// The card at `idx` in the listing on screen, which is the one the user clicked, or none for
@@ -323,6 +358,7 @@ impl Picked {
                 .map(|i| i + self.lead_rows()),
             // No saved card means the system default's row where there is one, or else the first
             // card listed, which is what the claim takes.
+            None if self.choice.mode == OutputMode::Asio => None,
             None => (self.lead_rows() > 0 || !self.devices.is_empty()).then_some(0),
         };
         Some(Listing {
@@ -338,12 +374,14 @@ fn mode_index(mode: OutputMode) -> i32 {
     match mode {
         OutputMode::Shared => 0,
         OutputMode::Exclusive => 1,
+        OutputMode::Asio => 2,
     }
 }
 
 fn mode_from_index(idx: i32) -> OutputMode {
     match idx {
         1 => OutputMode::Exclusive,
+        2 if cfg!(target_os = "windows") => OutputMode::Asio,
         _ => OutputMode::Shared,
     }
 }

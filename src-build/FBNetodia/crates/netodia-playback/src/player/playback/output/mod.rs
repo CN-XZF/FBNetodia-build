@@ -36,6 +36,7 @@ cfg_select! {
         use self::alsa as exclusive;
     }
     target_os = "windows" => {
+        mod asio;
         mod endpoint_volume;
         mod hardware_volume;
         mod mmcss;
@@ -106,6 +107,12 @@ pub const FOLLOW_RATE_SUPPORTED: bool = !cfg!(target_os = "windows");
 /// stream too, empty where there is no exclusive backend. Blocking: it asks every device.
 pub fn devices() -> Vec<OutputDevice> {
     exclusive::devices()
+}
+
+/// Native drivers listed without loading their in-process servers.
+#[cfg(target_os = "windows")]
+pub fn asio_devices() -> Vec<OutputDevice> {
+    asio::devices()
 }
 
 /// Ask Windows what the selected endpoint accepts without changing the active stream.
@@ -189,20 +196,24 @@ enum Named {
 enum Stream {
     Shared(DeviceStream),
     Exclusive(ExclusiveStream),
+    #[cfg(target_os = "windows")]
+    Asio(asio::Session),
 }
 
 impl Stream {
     /// Close the stream, keeping an exclusive one's claim on its card.
     fn into_claim(self) -> Option<Claim> {
         match self {
-            Self::Shared(_) => None,
             Self::Exclusive(stream) => stream.into_claim(),
+            _ => None,
         }
     }
 
     fn negotiated(&self) -> Negotiated {
         match self {
             Self::Shared(stream) => stream.negotiated(),
+            #[cfg(target_os = "windows")]
+            Self::Asio(stream) => stream.negotiated.clone(),
             Self::Exclusive(stream) => stream.negotiated(),
         }
     }
@@ -211,8 +222,8 @@ impl Stream {
     /// on every move.
     fn hardware_volume(&self) -> bool {
         match self {
-            Self::Shared(_) => false,
             Self::Exclusive(stream) => stream.hardware_volume(),
+            _ => false,
         }
     }
 }
@@ -349,7 +360,7 @@ impl AudioOutput {
         let stream = self.stream.take()?;
         match request {
             OutputRequest::Exclusive(_) => stream.into_claim(),
-            OutputRequest::Shared { .. } => None,
+            _ => None,
         }
     }
 
@@ -364,6 +375,11 @@ impl AudioOutput {
                 self.reported = None;
                 let (stream, named) = self.open_shared(*rate, device.as_deref())?;
                 (Stream::Shared(stream), named)
+            }
+            #[cfg(target_os = "windows")]
+            OutputRequest::Asio { driver } => {
+                self.reported = None;
+                (self.open_asio(driver.as_deref())?, Named::Present)
             }
             OutputRequest::Exclusive(exclusive) => match self.claim(exclusive, held) {
                 Ok(stream) => {
@@ -386,6 +402,20 @@ impl AudioOutput {
         self.status.awaiting_device.store(awaiting_device, Ordering::Relaxed);
         self.stream = Some(stream);
         Ok(negotiated)
+    }
+
+    #[cfg(target_os = "windows")]
+    fn open_asio(&self, driver: Option<&str>) -> Result<Stream, AppError> {
+        if let Some(name) = driver {
+            match asio::open(name, &self.feed) {
+                Ok(session) => return Ok(Stream::Asio(session)),
+                Err(reason) => {
+                    log::warn!("ASIO {name}: {reason}. Falling back to shared WASAPI");
+                    toast::notify(ToastKind::ExclusiveRefused, format!("ASIO · {name}"));
+                }
+            }
+        }
+        self.open_default(None).map(Stream::Shared)
     }
 
     /// Open `device` shared, or the system default where none is named, where it isn't connected,

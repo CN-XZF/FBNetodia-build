@@ -122,6 +122,8 @@ export global Settings {
     // pick off the UI thread, since claiming a card blocks. The rows are hidden where the platform
     // has no exclusive backend.
     in property <bool> exclusive-supported;
+    in property <bool> asio-supported;
+    out property <bool> asio-chosen: root.asio-supported && root.output-mode-idx == 2;
     in property <bool> shared-device-supported;
     // The picker's first row where it chooses for shared output too, standing for no saved card.
     // Translated here because the rest of the list is Rust's.

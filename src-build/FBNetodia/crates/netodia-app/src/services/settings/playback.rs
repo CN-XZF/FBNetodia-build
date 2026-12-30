@@ -213,6 +213,7 @@ fn duration_ms(duration: Duration) -> u32 {
 enum OutputModeKey {
     Shared,
     Exclusive,
+    Asio,
 }
 
 /// [`RateFallback`] as persisted, mirrored for the same reasons as [`OutputModeKey`].

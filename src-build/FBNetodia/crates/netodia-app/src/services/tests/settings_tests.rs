@@ -929,7 +929,11 @@ fn the_rate_fallback_is_written_and_read_by_its_token() -> Result<(), AppError> 
 /// read back as shared would quietly stop claiming its device.
 #[test]
 fn the_output_mode_is_written_and_read_by_its_token() -> Result<(), AppError> {
-    let rows = [(OutputMode::Shared, "shared"), (OutputMode::Exclusive, "exclusive")];
+    let rows = [
+        (OutputMode::Shared, "shared"),
+        (OutputMode::Exclusive, "exclusive"),
+        (OutputMode::Asio, "asio"),
+    ];
     for (mode, token) in rows {
         let flags = OutputFlags { output_mode: mode, ..OutputFlags::default() };
         let written = serde_json::to_value(&flags).map_err(|e| json_err(&e))?;

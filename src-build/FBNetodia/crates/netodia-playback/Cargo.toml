@@ -45,6 +45,7 @@ rustix = { version = "1.1.5", features = ["process", "thread"] }
 # scheduling unchanged. CPAL owns registration on its worker before the first callback,
 # including the fallback when MMCSS promotion is refused.
 cpal = { workspace = true, features = ["realtime"] }
+maolan-asio = { path = "../../vendor/maolan-asio" }
 wasapi = "0.25.0"
 windows-sys.workspace = true
 windows = { version = "0.62.2", features = [

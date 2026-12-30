@@ -209,7 +209,7 @@ impl PlaybackEngine {
     /// claim. Never takes the device's lock, which a reopen holds.
     pub fn holds_releasable_claim(&self) -> bool {
         self.output.release_when_paused.load(Ordering::Relaxed)
-            && self.output.choice.lock().mode == OutputMode::Exclusive
+            && self.output.choice.lock().mode != OutputMode::Shared
             && !self.output_parked()
     }
 
@@ -291,7 +291,7 @@ impl PlaybackEngine {
     /// device shared, which is what hands the card back to everything else. Blocking: it opens a
     /// device.
     pub fn set_output_choice(&self, choice: OutputChoice) {
-        let exclusive = choice.mode == OutputMode::Exclusive;
+        let exclusive = choice.mode != OutputMode::Shared;
         *self.output.choice.lock() = choice;
         let decks = self.lock_decks();
         let wanted = match decks.active().voice.playing() {
@@ -329,6 +329,10 @@ impl PlaybackEngine {
                 hardware_volume: choice.hardware_volume,
                 rate_fallback: choice.rate_fallback,
             }),
+            #[cfg(target_os = "windows")]
+            OutputMode::Asio => OutputRequest::Asio { driver: choice.device.clone() },
+            #[cfg(not(target_os = "windows"))]
+            OutputMode::Asio => OutputRequest::default(),
             OutputMode::Shared => {
                 let rate = self.output.follow_rate.load(Ordering::Relaxed).then_some(shape.rate);
                 choice.shared_request(rate)
@@ -492,10 +496,17 @@ impl PlaybackEngine {
         };
         let open = output.negotiated();
         let previous_rate = open.as_ref().map(|negotiated| negotiated.shape.rate);
+        #[cfg(target_os = "windows")]
+        let retry_asio = matches!(&wanted, OutputRequest::Asio { driver: Some(_) })
+            && open.as_ref().is_some_and(|n| matches!(n.format, output::OutputFormat::Shared(_)));
+        #[cfg(not(target_os = "windows"))]
+        let retry_asio = false;
         let retry_claim = open
             .and_then(|negotiated| negotiated.fallback)
             .is_some_and(|fallback| fallback.reason.retry_at_track_start());
-        let reclaim = matches!(wanted, OutputRequest::Shared { rate: Some(_), .. }) || retry_claim;
+        let reclaim = matches!(wanted, OutputRequest::Shared { rate: Some(_), .. })
+            || retry_claim
+            || retry_asio;
         if output.serves(&wanted) && !reclaim {
             return;
         }
@@ -531,7 +542,7 @@ fn reopen_routed(
 /// it holds nothing another application wants.
 pub(super) fn release_exclusive(output: &Mutex<Option<AudioOutput>>) {
     if let Some(output) = output.lock().as_mut()
-        && matches!(output.request(), OutputRequest::Exclusive(_))
+        && !matches!(output.request(), OutputRequest::Shared { .. })
     {
         output.park();
     }

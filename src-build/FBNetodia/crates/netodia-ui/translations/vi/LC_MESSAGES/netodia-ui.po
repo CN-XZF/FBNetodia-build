@@ -3168,3 +3168,15 @@ msgstr "Danh sách của tôi · Chỉ đọc"
 #: ui/views/qq-library.slint
 msgid "Could not open or read QQ Music. Check WebView2 and retry."
 msgstr "Không thể mở hoặc đọc QQ Music. Hãy kiểm tra WebView2 và thử lại."
+
+#: ui/views/settings/output-section.slint
+msgid "Select an ASIO driver. Its sample rate and buffer size apply. If unavailable, playback uses the system default."
+msgstr "Tốc độ lấy mẫu và kích thước bộ đệm theo trình điều khiển ASIO. Nếu không có, trình phát dùng đầu ra mặc định."
+
+#: ui/views/settings/output-section.slint
+msgid "No ASIO drivers found"
+msgstr "Không tìm thấy trình điều khiển ASIO"
+
+#: ui/views/settings/output-section.slint
+msgid "Select ASIO driver"
+msgstr "Chọn trình điều khiển ASIO"

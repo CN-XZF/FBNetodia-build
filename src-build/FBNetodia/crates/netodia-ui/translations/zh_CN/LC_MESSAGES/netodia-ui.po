@@ -3168,3 +3168,15 @@ msgstr "我的歌单 · 只读预览"
 #: ui/views/qq-library.slint
 msgid "Could not open or read QQ Music. Check WebView2 and retry."
 msgstr "QQ 音乐窗口启动或读取失败，请检查 WebView2 后重试。"
+
+#: ui/views/settings/output-section.slint
+msgid "Select an ASIO driver. Its sample rate and buffer size apply. If unavailable, playback uses the system default."
+msgstr "选择 ASIO 驱动，沿用驱动的采样率和缓冲大小。未选择或驱动不可用时将使用系统默认输出。"
+
+#: ui/views/settings/output-section.slint
+msgid "No ASIO drivers found"
+msgstr "未找到 ASIO 驱动"
+
+#: ui/views/settings/output-section.slint
+msgid "Select ASIO driver"
+msgstr "请选择 ASIO 驱动"

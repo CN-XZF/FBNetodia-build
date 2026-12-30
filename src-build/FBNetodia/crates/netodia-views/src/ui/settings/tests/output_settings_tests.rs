@@ -46,7 +46,7 @@ fn system_default() -> SharedString {
 fn chip_options(src: &str, index_property: &str) -> Vec<String> {
     let binding = format!("selected-index <=> {index_property};");
     let head = src.split_once(binding.as_str()).map_or("", |(head, _)| head);
-    let list = head.rfind("options: [").and_then(|open| array_body(&head[open..], "options: ["));
+    let list = head.rfind("options:").and_then(|open| array_body(&head[open..], "["));
     list.map_or_else(Vec::new, |body| {
         body.split("@tr(")
             .skip(1)
@@ -256,7 +256,8 @@ fn only_the_exclusive_chip_claims_the_card() {
         (0, OutputMode::Shared),
         (1, OutputMode::Exclusive),
         (-1, OutputMode::Shared),
-        (2, OutputMode::Shared),
+        (2, if cfg!(target_os = "windows") { OutputMode::Asio } else { OutputMode::Shared }),
+        (3, OutputMode::Shared),
     ];
     for (idx, expected) in rows {
         assert_eq!(mode_from_index(idx), expected, "index {idx}");
@@ -268,6 +269,9 @@ fn only_the_exclusive_chip_claims_the_card() {
 #[test]
 fn each_mode_chip_names_the_mode_at_its_index() {
     let src = strip_line_comments(OUTPUT_SECTION);
+    let windows = r#"[@tr("Shared"), @tr("Exclusive"), "ASIO"]"#;
+    assert!(src.contains(windows));
+    assert_eq!(mode_index(OutputMode::Asio), 2);
     let chips = chip_options(&src, "Settings.output-mode-idx");
     for (mode, label) in
         [(OutputMode::Shared, "\"Shared\""), (OutputMode::Exclusive, "\"Exclusive\"")]
@@ -288,4 +292,20 @@ fn the_settings_global_reads_the_exclusive_chip_as_exclusive() {
     let reads = format!("root.output-mode-idx == {}", mode_index(OutputMode::Exclusive));
 
     assert!(chosen.contains(&reads), "exclusive-chosen reads {chosen:?}");
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn asio_requires_a_driver_pick_and_rejects_stale_endpoint_listings() {
+    let mut picked = picked(Some("DAC"));
+    picked.listing_asked = 1;
+    picked.pick_mode(2);
+    assert!(picked.choice.device.is_none());
+    assert!(picked.take_listing(cards(&["DAC"]), Some(system_default()), 1).is_none());
+    let listing = picked.take_listing(cards(&["USB ASIO"]), None, 2);
+    assert_eq!(listing.map(|item| item.selected), Some(-1));
+    picked.pick_device(0);
+    assert_eq!(picked.choice.device, Some(card("USB ASIO").id));
+    picked.pick_mode(1);
+    assert!(picked.choice.device.is_none());
 }

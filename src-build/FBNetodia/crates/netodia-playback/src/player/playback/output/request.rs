@@ -11,6 +11,7 @@ pub enum OutputMode {
     #[default]
     Shared,
     Exclusive,
+    Asio,
 }
 
 /// What an open asks the device for.
@@ -24,6 +25,11 @@ pub enum OutputRequest {
         device: Option<String>,
     },
     Exclusive(ExclusiveRequest),
+    /// The registered driver name, never a system endpoint ID.
+    #[cfg(target_os = "windows")]
+    Asio {
+        driver: Option<String>,
+    },
 }
 
 impl Default for OutputRequest {

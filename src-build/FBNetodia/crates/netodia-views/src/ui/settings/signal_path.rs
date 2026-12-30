@@ -81,6 +81,7 @@ fn paint(ui: &AppWindow, path: Option<&SignalPath>) {
     let inputs = &path.inputs;
     let source = inputs.source.shape;
     let device = &inputs.negotiated;
+    g.set_asio(matches!(device.format, OutputFormat::Asio(_)));
     g.set_exclusive(matches!(device.format, OutputFormat::Exclusive(_)));
     let fallback = device.fallback.as_ref();
     g.set_fallback_reason(fallback.map_or(-1, |fallback| fallback_index(&fallback.reason)));

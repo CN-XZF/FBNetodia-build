@@ -3186,3 +3186,15 @@ msgstr "Mijn afspeellijsten · Alleen-lezen"
 #: ui/views/qq-library.slint
 msgid "Could not open or read QQ Music. Check WebView2 and retry."
 msgstr "Kan QQ Music niet openen of lezen. Controleer WebView2 en probeer opnieuw."
+
+#: ui/views/settings/output-section.slint
+msgid "Select an ASIO driver. Its sample rate and buffer size apply. If unavailable, playback uses the system default."
+msgstr "De ASIO-driver bepaalt de samplefrequentie en buffergrootte. Bij onbeschikbaarheid wordt de standaarduitgang gebruikt."
+
+#: ui/views/settings/output-section.slint
+msgid "No ASIO drivers found"
+msgstr "Geen ASIO-drivers gevonden"
+
+#: ui/views/settings/output-section.slint
+msgid "Select ASIO driver"
+msgstr "ASIO-driver kiezen"

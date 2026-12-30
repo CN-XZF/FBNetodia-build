@@ -15,13 +15,15 @@ pub enum OutputFormat {
     /// the card receives.
     Shared(cpal::SampleFormat),
     Exclusive(DeviceFormat),
+    /// The driver format. The conversion through f32 makes no bit-perfect promise.
+    Asio(&'static str),
 }
 
 impl OutputFormat {
     /// Whether a source in `source` reaches the card unchanged through this format.
     pub fn carries(self, source: SourceFormat) -> bool {
         match self {
-            Self::Shared(_) => false,
+            Self::Shared(_) | Self::Asio(_) => false,
             Self::Exclusive(format) => format.carries(source),
         }
     }
@@ -32,6 +34,7 @@ impl fmt::Display for OutputFormat {
         match self {
             Self::Shared(format) => format.fmt(f),
             Self::Exclusive(format) => format.fmt(f),
+            Self::Asio(format) => write!(f, "ASIO {format}"),
         }
     }
 }

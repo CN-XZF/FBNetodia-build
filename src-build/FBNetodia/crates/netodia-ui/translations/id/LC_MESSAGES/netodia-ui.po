@@ -3168,3 +3168,15 @@ msgstr "Daftar putar saya · Hanya baca"
 #: ui/views/qq-library.slint
 msgid "Could not open or read QQ Music. Check WebView2 and retry."
 msgstr "QQ Music tidak dapat dibuka atau dibaca. Periksa WebView2 dan coba lagi."
+
+#: ui/views/settings/output-section.slint
+msgid "Select an ASIO driver. Its sample rate and buffer size apply. If unavailable, playback uses the system default."
+msgstr "Laju sampel dan ukuran buffer mengikuti driver ASIO. Jika tidak tersedia, pemutar memakai keluaran bawaan sistem."
+
+#: ui/views/settings/output-section.slint
+msgid "No ASIO drivers found"
+msgstr "Driver ASIO tidak ditemukan"
+
+#: ui/views/settings/output-section.slint
+msgid "Select ASIO driver"
+msgstr "Pilih driver ASIO"
