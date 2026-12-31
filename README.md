@@ -6,6 +6,18 @@
 
 **普通听歌不需要 UsbDk。** Windows 共享、WASAPI 独占、ASIO 和 DAC 硬件直通都能独立使用。ASIO 需要设备对应的 64 位 ASIO 驱动。仅 SPACE PRO AT 实验性 Native USB 模式及其 Native DSD、DoP 路径需要 UsbDk。
 
+## 界面预览
+
+![Feng Bro Music 首页、侧边栏与底部播放栏](docs/feng-bro-music/screenshots/fb3/home.jpg)
+
+| 启动与播放设置 | 主题与强调色 |
+| --- | --- |
+| ![播放设置](docs/feng-bro-music/screenshots/fb3/playback.jpg) | ![界面主题](docs/feng-bro-music/screenshots/fb3/theme.jpg) |
+| **五种输出模式** | **96 kHz / 24 位信号路径** |
+| ![输出模式](docs/feng-bro-music/screenshots/fb3/output.jpg) | ![信号路径](docs/feng-bro-music/screenshots/fb3/signal.jpg) |
+
+截图使用 Catppuccin Mocha 主题，当前输出为 DAC 硬件直通（WASAPI 独占）。
+
 ## 桌面与播放体验
 
 首页展示本地最近播放和常用歌单。进入「设置 → 播放」选择启动页和自动续播，默认恢复位置后暂停。直接打开文件优先。
