@@ -69,7 +69,12 @@ impl PlaybackEngine {
 
     /// Snapshot the live crossfade settings for every fade decision, automatic and manual.
     pub fn crossfade_settings(&self) -> crossfade::CrossfadeSettings {
-        self.xf.snapshot()
+        let mut settings = self.xf.snapshot();
+        if self.dac_direct() {
+            settings.enabled = false;
+            settings.fade_on_pause = false;
+        }
+        settings
     }
 
     /// Enable / disable crossfade. Lock-free, like the EQ setters.

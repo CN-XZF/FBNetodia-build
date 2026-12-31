@@ -1,3 +1,4 @@
+import { Player } from "../globals/player.slint";
 import { Theme } from "../theme.slint";
 import { CloudAccount } from "../settings.slint";
 import { Nav, NavEnterFrom } from "../globals/nav.slint";
@@ -5,6 +6,101 @@ import { Playlists } from "../globals/playlists.slint";
 import { MaterialIcon } from "../components/material-icon.slint";
 import { OverlayScrollbar } from "../components/overlay-scrollbar.slint";
 import { ScrollView } from "../components/touch-scroll-view.slint";
+
+// Reuse the player's decoded thumbnail. No additional network request or animation clock.
+component ListeningSpotlight inherits Rectangle {
+    in property <image> artwork-image;
+    callback open();
+    accessible-role: button;
+    accessible-label: Player.vm.has_track ? Player.source-title : @tr("Browse local music");
+    accessible-action-default => { root.open(); }
+    height: 188px;
+    border-radius: 20px;
+    background: @linear-gradient(116deg, #341531 0%, #8d224f 52%, #fa4a60 100%);
+    private property <bool> artwork: Player.vm.has_track && root.artwork-image.width > 0;
+    private property <length> inset: root.width < 420px ? 18px : 26px;
+    private property <length> art-size: root.width < 390px ? 0px : min(144px, root.width * 0.26);
+    private property <length> line-w: max(0px, root.width - root.art-size - root.inset * 3);
+    if root.width > 360px: Rectangle {
+        x: parent.width * 0.49; y: 0; width: parent.width * 0.48; height: 100%;
+        for wave[i] in [22,38,29,52,82,56,37,68,105,138,83,63,99,124,86,60,72,127,154,111,69,41,91,65,38,21]: Rectangle {
+            x: parent.width * i / 26;
+            width: max(2px, parent.width / 55);
+            height: wave * 1px;
+            y: (parent.height - self.height) / 2;
+            border-radius: self.width / 2;
+            background: #ffffff15;
+        }
+    }
+    if root.art-size > 0px: Rectangle {
+        width: root.art-size; height: self.width;
+        x: root.width - root.inset - self.width;
+        y: (parent.height - self.height) / 2;
+        border-radius: 14px;
+        background: root.artwork ? transparent : #ffffff21;
+        drop-shadow-color: Theme.lightweight ? transparent : #27031c55;
+        drop-shadow-blur: 19px;
+        drop-shadow-offset-y: 8px;
+        Rectangle {
+            width: 100%; height: 100%; border-radius: 14px; clip: true;
+            if root.artwork: Image {
+                width: 100%; height: 100%; source: root.artwork-image; image-fit: cover;
+            }
+            if !root.artwork: MaterialIcon {
+                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                name: "music_note"; filled: true; icon-size: root.art-size * 0.58; icon-color: #ffffffed;
+            }
+        }
+    }
+    Text {
+        x: root.inset; y: 23px; width: root.line-w; height: 18px;
+        text: Player.vm.has_track ? @tr("Now Playing") : @tr("My Library");
+        font-size: 12px; font-weight: 600; letter-spacing: 0.7px;
+        color: #ffffffcc; overflow: elide;
+    }
+    Text {
+        x: root.inset; y: 43px; width: root.line-w; height: 45px;
+        text: Player.vm.has_track ? Player.source-title : "Feng Bro Music";
+        font-size: clamp(root.width * 0.053, 21px, 34px); font-weight: 700;
+        vertical-alignment: center; color: white; overflow: elide;
+    }
+    Text {
+        x: root.inset; y: 91px; width: root.line-w; height: 22px;
+        text: Player.vm.has_track ? Player.source-subtitle
+            + (Player.source-tertiary != "" ? "  ·  " + Player.source-tertiary : "") : @tr("Browse local music");
+        color: #ffffffc9; font-size: 15px; overflow: elide;
+    }
+    Rectangle {
+        x: root.inset; y: 131px; width: min(root.line-w, 148px); height: 34px;
+        border-radius: 17px;
+        background: hit.pressed ? #ffffffbb : hit.has-hover ? white : #ffffffe8;
+        animate background { duration: Theme.dur-fast; easing: ease-out; }
+        HorizontalLayout {
+            padding-left: 12px; padding-right: 10px; spacing: 4px;
+            Text {
+                text: Player.vm.has_track ? @tr("Now Playing") : @tr("Library");
+                color: #97113d; font-size: 13px; font-weight: 600;
+                horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+            }
+            VerticalLayout {
+                alignment: center;
+                MaterialIcon { name: "chevron_right"; icon-color: #97113d; icon-size: 16px; }
+            }
+        }
+    }
+    keys := FocusScope {
+        focus-on-tab-navigation: true;
+        key-pressed(ev) => {
+            if ev.text == Key.Return || ev.text == " " { root.open(); return accept; }
+            return reject;
+        }
+    }
+    if keys.has-focus: Rectangle {
+        width: 100%; height: 100%; border-radius: 20px;
+        border-color: Theme.accent; border-width: Theme.focus-ring;
+    }
+    hit := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+}
 
 component HomeRow inherits Rectangle {
     in property <string> label;
@@ -14,22 +110,31 @@ component HomeRow inherits Rectangle {
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.activate(); }
-    height: Theme.rail-row + Theme.pad-sm;
+    height: root.heading ? 56px : 50px;
     border-radius: Theme.rail-radius;
     background: hit.pressed ? Theme.rail-selected : hit.has-hover || keys.has-focus
-        ? Theme.rail-hover : root.heading ? transparent : Theme.mantle;
+        ? Theme.rail-hover : root.heading ? transparent : Theme.sheet;
+    animate background { duration: Theme.dur-fast; easing: ease-out; }
     HorizontalLayout {
         padding-left: Theme.pad-md;
         padding-right: Theme.pad-md;
         spacing: Theme.pad-md;
         VerticalLayout {
             alignment: center;
-            MaterialIcon { name: root.icon; icon-color: Theme.accent; }
+            Rectangle {
+                width: 32px; height: 32px; border-radius: 9px;
+                background: root.heading ? transparent : Theme.accent.with-alpha(0.12);
+                MaterialIcon {
+                    x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                    name: root.icon; icon-color: Theme.accent; filled: !root.heading;
+                    icon-size: root.heading ? 23px : 19px;
+                }
+            }
         }
         Text {
             text: root.label;
             color: Theme.text;
-            font-size: root.heading ? Theme.font-size-lg : Theme.font-size-md;
+            font-size: root.heading ? 19px : Theme.font-size-md;
             font-weight: root.heading ? 700 : 400;
             vertical-alignment: center;
             horizontal-stretch: 1;
@@ -57,6 +162,7 @@ component HomeRow inherits Rectangle {
 }
 
 export component HomeView inherits Rectangle {
+    in property <image> artwork-image;
     function visit(section: int) {
         Nav.pending-enter-from = NavEnterFrom.above;
         Nav.selected-index = section;
@@ -79,9 +185,21 @@ export component HomeView inherits Rectangle {
             alignment: start;
             Text {
                 text: @tr("Home");
-                font-size: Theme.font-size-lg * 1.5;
+                font-size: 29px;
                 font-weight: 700;
                 color: Theme.text;
+            }
+            Rectangle { height: 6px; }
+            ListeningSpotlight {
+                artwork-image: root.artwork-image;
+                open => {
+                    if Player.vm.has_track {
+                        Nav.pending-enter-from = NavEnterFrom.above;
+                        Nav.now-playing-open = true;
+                    } else {
+                        root.visit(1);
+                    }
+                }
             }
             if Nav.home-loading: Text { text: @tr("Loading…"); color: Theme.subtext0; }
             if Nav.home-failed: HomeRow {

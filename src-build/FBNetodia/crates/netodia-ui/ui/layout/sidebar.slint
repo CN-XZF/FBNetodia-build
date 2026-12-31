@@ -90,7 +90,7 @@ component SidebarItem inherits Rectangle {
                     // otherwise only the row's fill shrinks, by a pixel or so, and the
                     // press feels inert with the label hidden.
                     icon-size: Theme.rail-icon * root.press-scale;
-                    icon-color: root.selected ? Theme.accent : Theme.text;
+                    icon-color: root.selected ? Theme.accent : Theme.accent.with-alpha(0.90);
                     filled: root.selected;
                 }
             }
@@ -99,7 +99,7 @@ component SidebarItem inherits Rectangle {
                 alignment: center;
                 Text {
                     text: root.label;
-                    color: root.selected ? Theme.text : Theme.subtext0;
+                    color: root.selected ? Theme.text : Theme.text.with-alpha(0.88);
                     font-size: Theme.font-size-md * root.press-scale;
                     font-weight: root.selected ? 600 : 500;
                     vertical-alignment: center;
@@ -135,7 +135,7 @@ component SidebarItem inherits Rectangle {
 // Tiny separator between sidebar sections.
 component Divider inherits Rectangle {
     height: 1px;
-    background: Theme.surface0;
+    background: Theme.hairline;
 }
 
 export component Sidebar inherits Rectangle {
@@ -148,7 +148,8 @@ export component Sidebar inherits Rectangle {
         : clamp(Nav.sidebar-width, Theme.sidebar-min-w, Theme.sidebar-max-w);
     animate width { duration: is-dragging ? 0ms : Theme.dur-med; easing: ease-in-out; }
 
-    background: WindowChrome.mantle;
+    background: @linear-gradient(175deg, Theme.accent.with-alpha(0.055), WindowChrome.mantle 48%);
+    Rectangle { x: parent.width - 1px; width: 1px; height: 100%; background: Theme.hairline; }
 
     VerticalLayout {
         padding: Theme.pad-sm;

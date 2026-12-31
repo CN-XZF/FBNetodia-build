@@ -131,3 +131,41 @@ async fn asio_tracks_the_source_rate_even_when_shared_follow_is_off()
     }
     Ok(())
 }
+
+#[cfg(target_os = "windows")]
+#[tokio::test]
+async fn dac_direct_pins_the_endpoint_and_disables_processing()
+-> Result<(), netodia_core::error::AppError> {
+    use std::num::NonZero;
+
+    use netodia_audio::player::source::audio::{Shape, SourceFormat};
+    use netodia_playback::player::playback::decks::DECK_COUNT;
+    use netodia_playback::player::playback::output::mixer;
+
+    use super::PlaybackEngine;
+
+    let hi_res = Shape {
+        channels: NonZero::new(2).unwrap_or(NonZero::<u16>::MIN),
+        rate: NonZero::new(96_000).unwrap_or(NonZero::<u32>::MIN),
+    };
+    let (mixer, _pull) = mixer::pair(DECK_COUNT, hi_res);
+    let engine = PlaybackEngine::new(&mixer, tokio::runtime::Handle::current())?;
+    engine.set_output_choice(OutputChoice {
+        mode: super::OutputMode::Dac,
+        device: Some("pinned-id".into()),
+        ..OutputChoice::default()
+    });
+    engine.set_crossfade_enabled(true);
+    assert!(!engine.crossfade_settings().enabled);
+    let format = SourceFormat { bits: 24, float: false, lossy: false };
+    for hz in [44_100, 48_000, 96_000, 192_000] {
+        let rate = NonZero::new(hz).unwrap_or(NonZero::<u32>::MIN);
+        let request = engine.wanted_request(Shape { rate, ..hi_res }, format);
+        assert!(matches!(request, OutputRequest::Exclusive(ref r)
+            if r.dac_direct && r.hardware_volume && r.shape.rate == rate
+                && r.device.as_deref() == Some("pinned-id")
+                && r.tuning.drive == super::output::Drive::Events
+                && r.rate_fallback == super::RateFallback::Shared));
+    }
+    Ok(())
+}

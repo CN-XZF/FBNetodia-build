@@ -29,6 +29,12 @@ export component NowPlayingBar inherits Rectangle {
     max-height: Theme.now-playing-h;
     vertical-stretch: 0;
     background: WindowChrome.mantle;
+    Rectangle {
+        x: 0; y: 0; width: 100%; height: 100%;
+        background: @linear-gradient(92deg, Theme.accent.with-alpha(0.075),
+            Theme.accent.with-alpha(0.0) 44%, Theme.text.with-alpha(0.022));
+        Rectangle { x: 0; y: 0; width: 100%; height: 1px; background: Theme.hairline; }
+    }
 
     // Written imperatively from `changed width`, so the child intrinsic sizes derived
     // from it — tile, button diameters, padding — don't bind to `root.width` and form a

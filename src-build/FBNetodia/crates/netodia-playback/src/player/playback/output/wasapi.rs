@@ -224,7 +224,13 @@ fn claim(request: &ExclusiveRequest, feed: &Feed) -> Result<(Session, Negotiated
     let enumerator = DeviceEnumerator::new()
         .map_err(|e| ClaimError::io("Failed to reach the audio devices", e))?;
     let endpoint = resolve(&enumerator, request.device.as_deref())?;
+    if request.dac_direct && (!request.direct_pcm() || !endpoint.device.is_space_pro_at()) {
+        return Err(ClaimError::Unsupported);
+    }
     let mut session = negotiate(&endpoint, request)?;
+    if request.dac_direct && (session.shape != request.shape || !session.format.carries(request.format)) {
+        return Err(ClaimError::FormatRefused { format: request.format });
+    }
     // Before the start, so the first sample already plays at the level and a start that fails
     // still puts the device's own back.
     if request.hardware_volume {
@@ -377,7 +383,9 @@ fn open_session(
         }
         (shape, format, wave)
     };
-    let at_source_rate = candidates(shape, source, device_channels).map(with_mix_layout);
+    let at_source_rate = candidates(shape, source, device_channels)
+        .filter(|(actual, format, _)| !request.dac_direct || (*actual == shape && format.carries(source)))
+        .map(with_mix_layout);
     if !source_rate_lacking(shape.rate, own_rate, offered)
         && let Some(session) = open_first(endpoint, probe, at_source_rate, tuning)?
     {

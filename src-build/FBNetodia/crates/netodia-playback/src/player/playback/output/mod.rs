@@ -357,7 +357,13 @@ impl AudioOutput {
                 self.request = request;
                 Ok(negotiated)
             }
-            Err(e) if request != self.request => {
+            Err(e) if request.direct() => {
+                // Remember the rejected request, never restore the previous (possibly shared) route.
+                self.request = request;
+                self.park();
+                Err(e)
+            }
+            Err(e) if request != self.request && !self.request.direct() => {
                 log::warn!(
                     "Output refused {request:?}, reopening {:?}: {}",
                     self.request,
@@ -404,6 +410,16 @@ impl AudioOutput {
             OutputRequest::Asio { driver, rate } => {
                 self.reported = None;
                 (self.open_asio(driver.as_deref(), *rate)?, Named::Present)
+            }
+            OutputRequest::Exclusive(exclusive) if exclusive.dac_direct => {
+                if !cfg!(target_os = "windows") || !exclusive.direct_pcm() {
+                    return Err(AppError::Player("DAC requires a selected SPACE PRO AT and lossless stereo PCM up to 24 bits".into()));
+                }
+                self.reported = None;
+                let stream = self
+                    .claim(exclusive, held)
+                    .map_err(|error| AppError::io("SPACE PRO AT refused direct output", error))?;
+                (stream, Named::Present)
             }
             OutputRequest::Exclusive(exclusive) => match self.claim(exclusive, held) {
                 Ok(stream) => {

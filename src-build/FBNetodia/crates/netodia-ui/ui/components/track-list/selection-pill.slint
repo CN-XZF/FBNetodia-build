@@ -19,6 +19,6 @@ export component SelectionPill inherits Rectangle {
     border-bottom-left-radius: (root.selected && root.next-selected) ? 0 : Theme.radius-md;
     border-bottom-right-radius: (root.selected && root.next-selected) ? 0 : Theme.radius-md;
     background: root.selected
-        ? (root.hovered ? Theme.accent.with-alpha(0.14) : Theme.accent.with-alpha(0.08))
-        : Theme.surface0;
+        ? (root.hovered ? Theme.accent.with-alpha(0.23) : Theme.accent.with-alpha(0.16))
+        : Theme.inset-fill;
 }

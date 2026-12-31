@@ -249,7 +249,7 @@ impl Default for SettingsData {
 /// window matches the desktop around it. A desktop with no theme of its own gets Catppuccin.
 fn first_launch_theme(desktop: HostDesktop) -> (&'static ThemeDef, &'static str) {
     if cfg!(target_os = "windows") {
-        return (&themes::windows::WINDOWS, SYSTEM_VARIANT_ID);
+        return (&themes::macos::MACOS, SYSTEM_VARIANT_ID);
     }
     match desktop {
         HostDesktop::Kde => (&themes::kde::KDE, SYSTEM_VARIANT_ID),

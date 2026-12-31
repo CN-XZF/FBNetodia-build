@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use parking_lot::Mutex;
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel, Weak};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 
 use crate::ui::settings::signal_path;
 use crate::ui::settings_bind::{read_or_default, toggle_binding};
@@ -189,6 +189,9 @@ fn apply(state: &AppState, shadow: &Shadow) {
     let shadow = Arc::clone(shadow);
     state.persist_blocking("persist output choice", move |paths| {
         let choice = shadow.lock().choice.clone();
+        if ctx.engine.dac_direct() || choice.mode == OutputMode::Dac {
+            library::playback::player_stop(&ctx)?;
+        }
         library::playback::player_set_output_choice(&ctx, choice.clone());
         let change = cloud.reselect_surround();
         runtime.spawn(async move {
@@ -248,8 +251,14 @@ fn devices_for_picker(asio: bool) -> Vec<OutputDevice> {
 /// Fill the picker from the listing asked for at `revision`, unless a newer one is on screen.
 fn apply_listing(ui: &AppWindow, shadow: &Shadow, devices: Vec<OutputDevice>, revision: i32) {
     let g = ui.global::<Settings>();
-    let default_label = (library::playback::SHARED_DEVICE_SUPPORTED && !g.get_asio_chosen())
-        .then(|| g.invoke_output_device_system_default());
+    let direct = g.get_dac_chosen();
+    let mut devices = devices;
+    if direct {
+        devices.retain(OutputDevice::is_space_pro_at);
+    }
+    let default_label =
+        (library::playback::SHARED_DEVICE_SUPPORTED && !g.get_asio_chosen() && !direct)
+            .then(|| g.invoke_output_device_system_default());
     let Some(listing) = shadow.lock().take_listing(devices, default_label, revision) else {
         return;
     };
@@ -259,6 +268,16 @@ fn apply_listing(ui: &AppWindow, shadow: &Shadow, devices: Vec<OutputDevice>, re
     g.set_output_device_idx(listing.selected);
     g.set_output_device_missing(listing.missing);
     g.set_output_devices_revision(revision);
+    // Never replace a saved endpoint when it disappears. If two identical DACs
+    // are attached the user must select one explicitly.
+    if direct
+        && listing.selected < 0
+        && !listing.missing
+        && g.get_output_device_names().row_count() == 1
+    {
+        g.set_output_device_idx(0);
+        g.invoke_output_device_changed(0);
+    }
 }
 
 /// What the device picker shows for one listing.
@@ -285,6 +304,9 @@ impl Picked {
     fn pick_mode(&mut self, idx: i32) {
         let mode = mode_from_index(idx);
         if (self.choice.mode == OutputMode::Asio) != (mode == OutputMode::Asio) {
+            self.choice.device = None;
+        }
+        if mode == OutputMode::Dac && self.choice.mode != mode {
             self.choice.device = None;
         }
         self.choice.mode = mode;
@@ -358,7 +380,7 @@ impl Picked {
                 .map(|i| i + self.lead_rows()),
             // No saved card means the system default's row where there is one, or else the first
             // card listed, which is what the claim takes.
-            None if self.choice.mode == OutputMode::Asio => None,
+            None if matches!(self.choice.mode, OutputMode::Asio | OutputMode::Dac) => None,
             None => (self.lead_rows() > 0 || !self.devices.is_empty()).then_some(0),
         };
         Some(Listing {
@@ -375,6 +397,7 @@ fn mode_index(mode: OutputMode) -> i32 {
         OutputMode::Shared => 0,
         OutputMode::Exclusive => 1,
         OutputMode::Asio => 2,
+        OutputMode::Dac => 3,
     }
 }
 
@@ -382,6 +405,7 @@ fn mode_from_index(idx: i32) -> OutputMode {
     match idx {
         1 => OutputMode::Exclusive,
         2 if cfg!(target_os = "windows") => OutputMode::Asio,
+        3 if cfg!(target_os = "windows") => OutputMode::Dac,
         _ => OutputMode::Shared,
     }
 }

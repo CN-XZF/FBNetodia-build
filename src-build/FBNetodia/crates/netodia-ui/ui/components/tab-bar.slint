@@ -175,7 +175,7 @@ export component TabBar inherits Rectangle {
     in property <brush> hover-fill: Theme.surface0;
     // `surface1` rather than `Theme.border`: all four Catppuccin flavours set `border` to
     // exactly `surface0`, so the line would vanish under whichever cell the pointer is on.
-    in property <brush> divider-color: Theme.surface1;
+    in property <brush> divider-color: Theme.hairline;
     // Feed it a **mirrored** width, never a live `parent.width` read — see the host's `page-w`.
     in property <length> avail-width;
     // Two-way, per the orphaned-one-way-binding pitfall.

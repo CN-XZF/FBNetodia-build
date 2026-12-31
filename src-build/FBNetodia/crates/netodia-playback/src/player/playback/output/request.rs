@@ -12,6 +12,8 @@ pub enum OutputMode {
     Shared,
     Exclusive,
     Asio,
+    /// Pinned, fail-closed WASAPI playback for a SPACE PRO AT.
+    Dac,
 }
 
 /// What an open asks the device for.
@@ -42,6 +44,8 @@ impl Default for OutputRequest {
 /// A claim on one device, asked for at the source's shape and a format that holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExclusiveRequest {
+    /// An explicit endpoint and exact PCM are required. No fallback stream is permitted.
+    pub dac_direct: bool,
     /// The device's id, or `None` for the first the system lists.
     pub device: Option<String>,
     pub shape: Shape,
@@ -122,4 +126,36 @@ pub struct OutputDevice {
     /// Stable across reboots and replugs, which is what makes it the persisted choice.
     pub id: String,
     pub name: String,
+}
+
+impl OutputRequest {
+    pub(super) fn direct(&self) -> bool {
+        matches!(self, Self::Exclusive(request) if request.dac_direct)
+    }
+}
+
+impl OutputDevice {
+    /// Match the model inside localized endpoint labels, not the similarly named SPACE PRO.
+    pub fn is_space_pro_at(&self) -> bool {
+        let model = self.name.to_ascii_uppercase();
+        model
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .windows(4)
+            .any(|w| w == ["TANCHJIM", "SPACE", "PRO", "AT"])
+    }
+}
+
+impl ExclusiveRequest {
+    /// Only exact stereo integer PCM can be certified through the f32 mixer. Reject
+    /// decoders with unknown precision, lossy sources and channel conversions.
+    pub(super) fn direct_pcm(&self) -> bool {
+        self.device.as_ref().is_some_and(|id| !id.is_empty())
+            && self.shape.channels.get() == 2
+            && !self.format.lossy
+            && !self.format.float
+            && (1..=24).contains(&self.format.bits)
+            && self.format.fits_sample()
+    }
 }

@@ -18,6 +18,7 @@ const S24_SOURCE: SourceFormat = SourceFormat { bits: 24, float: false, lossy: f
 
 fn request(format: SourceFormat) -> ExclusiveRequest {
     ExclusiveRequest {
+        dac_direct: false,
         device: Some("{0.0.0.00000000}.{a-test-endpoint}".to_owned()),
         shape: shape(2, 44_100),
         format,
@@ -186,4 +187,53 @@ fn a_claim_converts_a_new_rate_only_under_resample_and_with_a_set() {
 
         assert!(!serves, "{what}");
     }
+}
+
+#[test]
+fn dac_direct_checks_model_and_exact_stream() {
+    use crate::player::playback::output::OutputDevice;
+    for (name, supported) in [
+        ("耳机 (TANCHJIM-SPACE PRO AT)", true),
+        ("Headphones (Tanchjim Space Pro AT)", true),
+        ("TANCHJIM SPACE PRO", false),
+        ("TANCHJIM SPACE PRO ATX", false),
+        ("TANCHJIM-NEXUS", false),
+    ] {
+        let endpoint = OutputDevice { id: "dac".into(), name: name.into() };
+        assert_eq!(endpoint.is_space_pro_at(), supported);
+    }
+    let mut direct = request(S24_SOURCE);
+    direct.dac_direct = true;
+    assert!(direct.direct_pcm());
+    assert!(claim_serves(&direct, &running(DeviceFormat::S32), &direct));
+    assert!(!claim_serves(&direct, &running(DeviceFormat::S16), &direct));
+    let mut changed = direct.clone();
+    changed.shape = shape(2, 192_000);
+    assert!(!claim_serves(&direct, &running(DeviceFormat::S32), &changed));
+    changed.shape = shape(1, 44_100);
+    assert!(!changed.direct_pcm());
+    for format in [
+        SourceFormat::F32,
+        SourceFormat { bits: 32, ..S24_SOURCE },
+        SourceFormat { lossy: true, ..S16_SOURCE },
+    ] {
+        direct.format = format;
+        assert!(!direct.direct_pcm());
+    }
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn dac_direct_without_an_endpoint_stays_parked_without_shared_recovery() {
+    use crate::player::playback::output::{AudioOutput, OutputRequest};
+    let mut output = AudioOutput::parked_for_asio(2, std::sync::Arc::default());
+    let mut direct = request(S16_SOURCE);
+    direct.dac_direct = true;
+    direct.device = None;
+    let wanted = OutputRequest::Exclusive(direct);
+    assert!(output.reopen(wanted.clone()).is_err());
+    assert!(output.is_parked());
+    assert!(output.negotiated().is_none());
+    assert_eq!(output.request(), &wanted);
+    assert!(!output.serves(&wanted));
 }

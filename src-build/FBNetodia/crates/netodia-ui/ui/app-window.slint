@@ -598,7 +598,7 @@ export component AppWindow inherits Window {
                         width: parent.width;
                         height: parent.height;
                         enter-from: Nav.pending-enter-from;
-                        HomeView { width: 100%; height: 100%; }
+                        HomeView { width: 100%; height: 100%; artwork-image: player-bar.cover-image; }
                     }
                     if Nav.selected-index == 0: ViewTransition {
                         visible: root.detail-phase < 1.0;

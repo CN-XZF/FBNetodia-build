@@ -72,7 +72,8 @@ export component OutputSection inherits Rectangle {
     }
 
     property <string> mode-label: @tr("Output Mode");
-    property <string> mode-desc: Settings.asio-chosen
+    property <string> mode-desc: Settings.dac-chosen ? @tr("SPACE PRO AT · WASAPI exclusive, original rate and precision. Stereo lossless PCM up to 24 bits. EQ, ReplayGain, speed changes and fades are bypassed. If the format or device is unavailable, playback stops.")
+        : Settings.asio-chosen
         ? @tr("ASIO follows each track’s sample rate. Unsupported rates are resampled to the driver clock. If the driver is unavailable, the system default is used.")
         : @tr("Exclusive gives Feng Bro Music the audio device alone: other apps can't play through it while Feng Bro Music plays, and the system mixer can't change the sound");
 
@@ -109,12 +110,12 @@ export component OutputSection inherits Rectangle {
     property <bool> show-mode: Settings.exclusive-supported && row-visible(mode-label, mode-desc);
     property <bool> show-device: (Settings.exclusive-chosen || Settings.shared-device-supported)
         && row-visible(device-label, device-desc);
-    property <bool> show-rate-fallback: Settings.exclusive-chosen && Settings.rate-fallback-supported
+    property <bool> show-rate-fallback: !Settings.dac-chosen && Settings.exclusive-chosen && Settings.rate-fallback-supported
         && row-visible(rate-fallback-label, rate-fallback-desc);
-    property <bool> show-period: Settings.exclusive-chosen && row-visible(period-label, period-desc);
-    property <bool> show-polling: Settings.exclusive-chosen && Settings.polling-supported
+    property <bool> show-period: !Settings.dac-chosen && Settings.exclusive-chosen && row-visible(period-label, period-desc);
+    property <bool> show-polling: !Settings.dac-chosen && Settings.exclusive-chosen && Settings.polling-supported
         && row-visible(polling-label, polling-desc);
-    property <bool> show-hardware-volume: Settings.exclusive-chosen && Settings.hardware-volume-supported
+    property <bool> show-hardware-volume: !Settings.dac-chosen && Settings.exclusive-chosen && Settings.hardware-volume-supported
         && row-visible(hardware-volume-label, hardware-volume-desc);
     property <bool> show-release: (Settings.exclusive-chosen || Settings.asio-chosen) && row-visible(release-label, release-desc);
     // Exclusive output always follows the file's rate, so the toggle has nothing to add there.
@@ -188,10 +189,25 @@ export component OutputSection inherits Rectangle {
             description: root.mode-desc;
             ChipGroup {
                 options: Settings.asio-supported
-                    ? [@tr("Shared"), @tr("Exclusive"), "ASIO"]
+                    ? [@tr("Shared"), @tr("Exclusive"), "ASIO", @tr("DAC Direct")]
                     : [@tr("Shared"), @tr("Exclusive")];
                 selected-index <=> Settings.output-mode-idx;
-                selected(i) => { Settings.output-mode-changed(i); }
+                manual: true;
+                selected(i) => {
+                    if i == Settings.output-mode-idx { return; }
+                    if i == 3 {
+                        Dialog.kind = DialogKind.dac-direct;
+                        Dialog.title = @tr("DAC Direct");
+                        Dialog.message = @tr("Lower the headphone volume first. Stop playback and switch to SPACE PRO AT? Hardware volume is preferred. If unavailable, software attenuation remains active and is shown in Signal Path.");
+                        Dialog.confirm-label = @tr("Switch");
+                        Dialog.cancel-label = @tr("Cancel");
+                        Dialog.destructive = false;
+                        Dialog.open = true;
+                        return;
+                    }
+                    Settings.output-mode-idx = i;
+                    Settings.output-mode-changed(i);
+                }
             }
         }
 
@@ -205,7 +221,8 @@ export component OutputSection inherits Rectangle {
                 options: Settings.output-device-names;
                 options-revision: Settings.output-devices-revision;
                 selected-index <=> Settings.output-device-idx;
-                placeholder: Settings.output-device-missing ? @tr("Not connected")
+                placeholder: Settings.dac-chosen && Settings.output-device-names.length == 0
+                    ? @tr("Not connected") : Settings.output-device-missing ? @tr("Not connected")
                     : Settings.asio-chosen ? (Settings.output-device-names.length == 0
                         ? @tr("No ASIO drivers found") : @tr("Select ASIO driver")) : "";
                 trigger-width: 200px;
@@ -343,6 +360,16 @@ export component OutputSection inherits Rectangle {
                 icon: "";
                 primary: false;
                 clicked => {
+                    if Settings.dac-chosen {
+                        Dialog.kind = DialogKind.dac-volume;
+                        Dialog.title = @tr("Make Bit-Perfect");
+                        Dialog.message = @tr("Lower the headphone volume first. Unmute and set software volume to 100% for DAC playback?");
+                        Dialog.confirm-label = @tr("Make Bit-Perfect");
+                        Dialog.cancel-label = @tr("Cancel");
+                        Dialog.destructive = false;
+                        Dialog.open = true;
+                        return;
+                    }
                     if Settings.asio-chosen {
                         Dialog.kind = DialogKind.bit-perfect-asio;
                         Dialog.title = @tr("Make Bit-Perfect");
@@ -406,7 +433,7 @@ export component OutputSection inherits Rectangle {
             StageRow {
                 grade: SignalPathUi.rate-grade;
                 label: @tr("Sample Rate");
-                value: SignalPathUi.asio && SignalPathUi.rate-grade == 0
+                value: (SignalPathUi.asio || Settings.dac-chosen) && SignalPathUi.rate-grade == 0
                     ? SignalPathUi.source-rate + " → " + SignalPathUi.device-rate
                     : SignalPathUi.rate-grade == 0 ? SignalPathUi.source-rate
                     : @tr("{} resampled to {}", SignalPathUi.source-rate, SignalPathUi.device-rate);

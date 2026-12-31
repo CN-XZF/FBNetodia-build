@@ -112,6 +112,7 @@ impl StallWatch {
 }
 
 pub fn spawn(spawner: &TaskSpawner, state: &AppState) {
+    let playback = state.playback_ctx();
     let health = state.audio_health.clone();
     let device_lost = state.audio_device_lost.clone();
     let engine = state.engine.clone();
@@ -141,6 +142,10 @@ pub fn spawn(spawner: &TaskSpawner, state: &AppState) {
                     if stalled {
                         log::info!("audio: output stream stopped asking for samples");
                     }
+                    if engine.take_direct_refusal() || ((lost || stalled) && engine.dac_direct()) {
+                        stop_direct(&playback);
+                        continue;
+                    }
                     if (lost || stalled) && !recover(&engine, &cloud, &device_lost, &shutdown).await {
                         break;
                     }
@@ -166,6 +171,10 @@ pub fn spawn(spawner: &TaskSpawner, state: &AppState) {
                             report.first_other_error.as_deref().unwrap_or("unknown")
                         );
                     }
+                    if report.device_lost && engine.dac_direct() {
+                        stop_direct(&playback);
+                        continue;
+                    }
                     if report.device_lost && !recover(&engine, &cloud, &device_lost, &shutdown).await {
                         break;
                     }
@@ -176,6 +185,18 @@ pub fn spawn(spawner: &TaskSpawner, state: &AppState) {
     });
 
     log::info!("Audio health task started");
+}
+
+fn stop_direct(ctx: &crate::state::PlaybackContext) {
+    use netodia_core::utils::toast::{self, ToastKind};
+    if !ctx.engine.dac_direct() {
+        return;
+    }
+    if let Err(error) = crate::library::playback::player_stop(ctx) {
+        log::warn!("DAC stop failed: {}", describe(&error));
+    }
+    toast::notify(ToastKind::PlaybackFailed,
+        "SPACE PRO AT · DAC 直通已停止。请检查独占权限、设备连接和原始格式（双声道无损 PCM，最高 24 位）。".to_owned());
 }
 
 /// Reopen the output after a loss, raising `device_lost` only once every attempt has failed.

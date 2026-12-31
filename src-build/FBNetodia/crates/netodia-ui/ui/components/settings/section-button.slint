@@ -50,7 +50,7 @@ export component SectionButton inherits Rectangle {
         .transparentize(1.0 - root.fade);
     border-color: root.primary || !root.button-enabled
         ? transparent
-        : Theme.surface2;
+        : Theme.hairline;
     border-width: 1px;
     animate background { duration: Theme.dur-fast; easing: ease-in-out; }
 

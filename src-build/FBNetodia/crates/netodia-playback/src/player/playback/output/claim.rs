@@ -127,6 +127,12 @@ pub(super) fn claim_serves(
     let OutputFormat::Exclusive(format) = running.format else {
         return false;
     };
+    if next.dac_direct {
+        return open == next
+            && next.direct_pcm()
+            && running.shape == next.shape
+            && format.carries(next.format);
+    }
     let at_next_rate = Shape { rate: next.shape.rate, ..open.shape };
     let same_claim =
         *next == ExclusiveRequest { shape: at_next_rate, format: next.format, ..open.clone() };

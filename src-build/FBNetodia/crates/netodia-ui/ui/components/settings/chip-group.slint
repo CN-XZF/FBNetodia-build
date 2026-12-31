@@ -11,7 +11,7 @@ component Chip inherits Rectangle {
 
     height: 32px;
     horizontal-stretch: 0;
-    border-radius: self.height / 2;
+    border-radius: Theme.radius-md;
     background: root.selected
         ? Theme.accent
         : (touch.has-hover ? Theme.surface2 : Theme.surface1);

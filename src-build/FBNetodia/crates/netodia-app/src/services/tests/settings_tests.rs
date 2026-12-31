@@ -53,7 +53,7 @@ fn test_empty_json_uses_defaults() -> Result<(), AppError> {
 
 #[cfg(target_os = "windows")]
 #[test]
-fn a_fresh_windows_install_opens_on_fluent_following_the_app_mode() {
+fn a_fresh_windows_install_opens_on_the_music_palette_following_the_app_mode() {
     let settings = reading_env(SettingsData::default);
 
     assert_eq!(
@@ -62,7 +62,7 @@ fn a_fresh_windows_install_opens_on_fluent_following_the_app_mode() {
             settings.theme_variant.as_str(),
             settings.accent_color.as_str()
         ),
-        ("windows-fluent", "system", "blue"),
+        ("macos", "system", "pink"),
     );
 }
 
@@ -933,6 +933,7 @@ fn the_output_mode_is_written_and_read_by_its_token() -> Result<(), AppError> {
         (OutputMode::Shared, "shared"),
         (OutputMode::Exclusive, "exclusive"),
         (OutputMode::Asio, "asio"),
+        (OutputMode::Dac, "dac"),
     ];
     for (mode, token) in rows {
         let flags = OutputFlags { output_mode: mode, ..OutputFlags::default() };

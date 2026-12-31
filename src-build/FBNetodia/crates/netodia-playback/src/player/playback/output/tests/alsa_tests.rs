@@ -181,6 +181,7 @@ fn a_card_that_takes_anything_opens_at_exactly_what_the_claim_asks_for() -> Resu
 /// A claim on any card, at `shape` and `format`, with `rate_fallback` as the rate policy.
 fn claim(shape: Shape, format: SourceFormat, rate_fallback: RateFallback) -> ExclusiveRequest {
     ExclusiveRequest {
+        dac_direct: false,
         device: None,
         shape,
         format,

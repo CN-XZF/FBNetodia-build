@@ -1,15 +1,15 @@
 //! macOS theme: 2 variants (Dark / Light), 8 accents.
-//! Ported verbatim from `Netodia-tauri/src/themes/macos-theme.ts`.
+//! Music palette, following the desktop appearance with a rose accent.
 
 #![allow(clippy::unreadable_literal)]
 
 use super::{AccentDef, Palette, ThemeDef, Variant};
 
 const DARK: Palette = Palette {
-    base: 0x1e1e1e,
-    mantle: 0x252525,
+    base: 0x1c1c1e,
+    mantle: 0x242427,
     crust: 0x1a1a1a,
-    surface0: 0x323232,
+    surface0: 0x303034,
     surface1: 0x3a3a3a,
     surface2: 0x434343,
     overlay0: 0x3d3d3d,
@@ -18,7 +18,7 @@ const DARK: Palette = Palette {
     text: 0xffffff,
     subtext0: 0xababab,
     subtext1: 0x8e8e8e,
-    border: 0x3e3e3e,
+    border: 0x39393d,
     red: 0xff453a,
     // System Yellow / Green Dark mode (mirrors the macOS accents of the
     // same name) — used by the macOS-style titlebar traffic lights so
@@ -38,7 +38,7 @@ const LIGHT: Palette = Palette {
     overlay1: 0xaeaeb2,
     overlay2: 0x8e8e93,
     text: 0x1d1d1f,
-    subtext0: 0x86868b,
+    subtext0: 0x68686e,
     subtext1: 0x636366,
     border: 0xd2d2d7,
     red: 0xff3b30,
@@ -59,7 +59,7 @@ const ACCENTS: &[AccentDef] = &[
         name: "Purple",
         per_variant: &[("dark", 0xbf5af2), ("light", 0x5856d6)],
     },
-    AccentDef { id: "pink", name: "Pink", per_variant: &[("dark", 0xff375f), ("light", 0xff2d55)] },
+    AccentDef { id: "pink", name: "Pink", per_variant: &[("dark", 0xff5069), ("light", 0xce1742)] },
     AccentDef { id: "red", name: "Red", per_variant: &[("dark", 0xff453a), ("light", 0xff3b30)] },
     AccentDef {
         id: "orange",
@@ -89,7 +89,7 @@ pub static MACOS: ThemeDef = ThemeDef {
     variants: VARIANTS,
     accents: ACCENTS,
     default_variant: "dark",
-    default_accent: "blue",
+    default_accent: "pink",
     supports_system_mode: true,
     system_dark_variant: "dark",
     system_light_variant: "light",

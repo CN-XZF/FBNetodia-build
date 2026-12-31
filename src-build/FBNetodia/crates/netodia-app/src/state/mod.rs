@@ -385,7 +385,7 @@ fn open_output(
 ) -> AppResult<AudioOutput> {
     let choice = settings.output.output_choice();
     #[cfg(target_os = "windows")]
-    if choice.mode == OutputMode::Asio {
+    if matches!(choice.mode, OutputMode::Asio | OutputMode::Dac) {
         return Ok(AudioOutput::parked_for_asio(DECK_COUNT, health));
     }
     if choice.mode != OutputMode::Shared {

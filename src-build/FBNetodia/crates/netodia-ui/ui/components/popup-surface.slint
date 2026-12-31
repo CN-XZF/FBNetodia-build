@@ -9,8 +9,8 @@ import { Theme } from "../theme.slint";
 export component PopupSurface inherits Rectangle {
     in property <bool> pill: false;
 
-    background: Theme.crust;
-    border-color: Theme.surface2;
+    background: Theme.sheet;
+    border-color: Theme.hairline;
     border-width: 1px;
     border-radius: root.pill ? min(self.width, self.height) / 2 : Theme.radius-md;
 }

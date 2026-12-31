@@ -3188,3 +3188,19 @@ msgstr "请先调低耳放或功放音量。确认保留当前 ASIO 驱动，取
 #: ui/globals/signal-path.slint
 msgid "Bit-perfect to the ASIO driver. Processing inside the driver or DAC cannot be verified."
 msgstr "Bit-perfect · 采样数据原样送至 ASIO 驱动。无法验证驱动或 DAC 内部处理。"
+
+#: ui/views/settings/output-section.slint
+msgid "DAC Direct"
+msgstr "DAC 硬件直通"
+
+#: ui/views/settings/output-section.slint
+msgid "SPACE PRO AT · WASAPI exclusive, original rate and precision. Stereo lossless PCM up to 24 bits. EQ, ReplayGain, speed changes and fades are bypassed. If the format or device is unavailable, playback stops."
+msgstr "SPACE PRO AT · WASAPI 独占，保留原始采样率和有效位深。支持双声道无损整数 PCM，最高 24 位。旁路均衡器、响度增益、变速和淡化。设备或格式不可用时停止播放。"
+
+#: ui/views/settings/output-section.slint
+msgid "Lower the headphone volume first. Stop playback and switch to SPACE PRO AT? Hardware volume is preferred. If unavailable, software attenuation remains active and is shown in Signal Path."
+msgstr "请先调低耳放音量。停止播放并切换到 SPACE PRO AT？优先使用硬件音量。设备不支持时保留软件音量衰减，是否原样输出请查看信号路径。"
+
+#: ui/views/settings/output-section.slint
+msgid "Lower the headphone volume first. Unmute and set software volume to 100% for DAC playback?"
+msgstr "请先调低耳放音量。确认取消静音并将软件音量调至 100%？"

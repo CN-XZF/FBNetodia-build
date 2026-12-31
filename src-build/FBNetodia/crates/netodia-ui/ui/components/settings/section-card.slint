@@ -30,12 +30,9 @@ export component SectionCard inherits Rectangle {
             padding-left: Theme.pad-lg;
             Text {
                 text: root.title;
-                color: Theme.subtext0;
-                font-size: 13px;
-                font-weight: 600;
-                // M3 section-header cadence — the tracking carries the
-                // uppercase rhythm.
-                letter-spacing: 0.5px;
+                color: Theme.text;
+                font-size: Theme.font-size-lg;
+                font-weight: 650;
                 // Wrapped, so a long locale's title can't hold the card open —
                 // a no-wrap `Text` reports its full width as its *minimum*.
                 wrap: word-wrap;
@@ -48,6 +45,8 @@ export component SectionCard inherits Rectangle {
         // nothing reaches the rounded corners.
         Rectangle {
             background: SettingsPage.card-fill;
+            border-width: 1px;
+            border-color: Theme.hairline;
             border-radius: Theme.radius-lg;
 
             VerticalLayout {

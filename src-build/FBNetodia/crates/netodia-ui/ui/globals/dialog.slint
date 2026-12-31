@@ -18,6 +18,8 @@ export enum DialogKind {
     clear-queue,
     bit-perfect-exclusive,
     bit-perfect-asio,
+    dac-direct,
+    dac-volume,
     create-playlist,
     rename-playlist,
     delete-playlist,
@@ -137,6 +139,13 @@ export global Dialog {
             WindowChrome.restart-backdrop();
         } else if (root.kind == DialogKind.clear-queue) {
             Queue.clear-queue();
+        } else if (root.kind == DialogKind.dac-direct) {
+            Settings.output-mode-idx = 3;
+            Settings.output-mode-changed(3);
+        } else if (root.kind == DialogKind.dac-volume) {
+            if (Settings.dac-chosen && SignalPathUi.playing && SignalPathUi.exclusive) {
+                SignalPathUi.make-bit-perfect();
+            }
         } else if (root.kind == DialogKind.bit-perfect-asio) {
             // Recheck the route in case the track or driver changed during confirmation.
             if (SignalPathUi.asio-ready) {

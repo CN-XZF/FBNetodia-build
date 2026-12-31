@@ -82,6 +82,7 @@ pub(super) struct EngineOutput {
     release_when_paused: AtomicBool,
     /// Shared or exclusive, and which card. Read at a track boundary, never by the audio thread.
     choice: Mutex<OutputChoice>,
+    direct_refused: AtomicBool,
     /// How far the ear is behind the decks' clocks, measured by whichever stream is open.
     pub(super) lead: Arc<Lead>,
     /// Where a claim carrying the volume on the device reports the system moved it.
@@ -106,6 +107,7 @@ impl EngineOutput {
             follow_rate: AtomicBool::new(false),
             release_when_paused: AtomicBool::new(false),
             choice: Mutex::default(),
+            direct_refused: AtomicBool::new(false),
             probed: Mutex::default(),
         }
     }
@@ -252,11 +254,13 @@ impl PlaybackEngine {
     pub fn signal_path(&self, transport: Transport) -> Option<SignalPath> {
         let source = self.lock_decks().active().voice.playing()?;
         let negotiated = self.negotiated()?;
+        let direct = self.dac_direct();
+        let transport = if direct { Transport { speed: 1.0, ..transport } } else { transport };
         Some(signal_path::evaluate(SignalInputs {
             negotiated,
             source,
-            eq_on: self.eq.enabled(),
-            rg_on: self.rg.enabled(),
+            eq_on: !direct && self.eq.enabled(),
+            rg_on: !direct && self.rg.enabled(),
             transport,
         }))
     }
@@ -292,8 +296,14 @@ impl PlaybackEngine {
     /// device.
     pub fn set_output_choice(&self, choice: OutputChoice) {
         let exclusive = choice.mode != OutputMode::Shared;
-        *self.output.choice.lock() = choice;
         let decks = self.lock_decks();
+        let direct_transition = (self.dac_direct() || choice.mode == OutputMode::Dac)
+            && *self.output.choice.lock() != choice;
+        if direct_transition {
+            self.clear_decks(&decks);
+            self.output.direct_refused.store(false, Ordering::Release);
+        }
+        *self.output.choice.lock() = choice;
         let wanted = match decks.active().voice.playing() {
             Some(playing) => Some(self.wanted_request(playing.shape, playing.format)),
             None if exclusive => None,
@@ -321,13 +331,22 @@ impl PlaybackEngine {
     fn wanted_request(&self, shape: Shape, format: SourceFormat) -> OutputRequest {
         let choice = self.output.choice.lock();
         match choice.mode {
-            OutputMode::Exclusive => OutputRequest::Exclusive(ExclusiveRequest {
+            OutputMode::Exclusive | OutputMode::Dac => OutputRequest::Exclusive(ExclusiveRequest {
+                dac_direct: choice.mode == OutputMode::Dac,
                 device: choice.device.clone(),
                 shape,
                 format,
-                tuning: choice.tuning,
-                hardware_volume: choice.hardware_volume,
-                rate_fallback: choice.rate_fallback,
+                tuning: if choice.mode == OutputMode::Dac {
+                    ExclusiveTuning::new(choice.tuning.period, output::Drive::Events)
+                } else {
+                    choice.tuning
+                },
+                hardware_volume: choice.mode == OutputMode::Dac || choice.hardware_volume,
+                rate_fallback: if choice.mode == OutputMode::Dac {
+                    RateFallback::Shared // no resampling. Direct requests prohibit shared recovery.
+                } else {
+                    choice.rate_fallback
+                },
             }),
             #[cfg(target_os = "windows")]
             OutputMode::Asio => {
@@ -342,6 +361,16 @@ impl PlaybackEngine {
         }
     }
 
+    /// Direct playback is pinned to a specific Windows endpoint.
+    pub fn dac_direct(&self) -> bool {
+        self.output.choice.lock().mode == OutputMode::Dac
+    }
+
+    /// The health task handles the transport stop outside the decks lock.
+    pub fn take_direct_refusal(&self) -> bool {
+        self.output.direct_refused.swap(false, Ordering::AcqRel)
+    }
+
     /// Whether candidate selection should disregard the previous track's ASIO clock.
     pub fn asio_selected(&self) -> bool {
         cfg!(target_os = "windows") && self.output.choice.lock().mode == OutputMode::Asio
@@ -354,6 +383,14 @@ impl PlaybackEngine {
         format: SourceFormat,
         mask: Option<u32>,
     ) -> bool {
+        if self.dac_direct()
+            && (format.lossy
+                || format.float
+                || shape.channels.get() != 2
+                || !(1..=24).contains(&format.bits))
+        {
+            return false;
+        }
         if !format.fits_sample() {
             return false;
         }
@@ -501,6 +538,7 @@ impl PlaybackEngine {
         let Some(output) = output.as_mut() else {
             return;
         };
+        self.output.direct_refused.store(false, Ordering::Release);
         let open = output.negotiated();
         let previous_rate = open.as_ref().map(|negotiated| negotiated.shape.rate);
         #[cfg(target_os = "windows")]
@@ -522,7 +560,12 @@ impl PlaybackEngine {
                 log::debug!("Output reopened: {negotiated:?}");
             }
             Ok(negotiated) => log::info!("Output reopened: {negotiated:?}"),
-            Err(e) => log::warn!("Failed to reopen the output: {}", describe(&e)),
+            Err(e) => {
+                log::warn!("Failed to reopen the output: {}", describe(&e));
+                if self.dac_direct() {
+                    self.output.direct_refused.store(true, Ordering::Release);
+                }
+            }
         }
     }
 }

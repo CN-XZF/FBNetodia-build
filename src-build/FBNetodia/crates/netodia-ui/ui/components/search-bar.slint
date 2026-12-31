@@ -124,16 +124,14 @@ export component SearchBar inherits Rectangle {
         // shadow sits under the whole bar, and a fill stopping at the ring's middle lets it darken
         // the rim. Under a translucent border the renderer runs the fill out to the edge for exactly
         // that, at the price of a second antialiased pass while the bar has focus.
-        background: root.engaged
-            ? Theme.surface0
-            : Theme.floating-chrome-bg;
+        background: root.engaged ? Theme.sheet : Theme.inset-fill;
         // The `ActionPill` outline at rest; focus lifts it with a glow and tints the
         // ring faintly toward the accent.
-        border-radius: root.inset ? Theme.radius-md : self.height / 2;
+        border-radius: root.inset ? Theme.radius-md : 11px;
         border-width: input.has-focus ? Theme.focus-ring : 1px;
         border-color: input.has-focus
-            ? Theme.accent.with-alpha(0.18)
-            : Theme.surface2;
+            ? Theme.accent.with-alpha(0.70)
+            : Theme.hairline;
         // An inset bar drops the shadow through the *colour*: the renderer bails on a transparent
         // one, where a zeroed blur still paints an occluded rect under this fill's translucency.
         drop-shadow-color: root.inset

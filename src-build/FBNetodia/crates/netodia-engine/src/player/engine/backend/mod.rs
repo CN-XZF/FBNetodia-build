@@ -230,6 +230,7 @@ impl PlaybackEngine {
     ///   restore on resume; `Pausable` just freezes both.
     fn can_fade_out(&self, fade_ms: u64) -> bool {
         fade_ms > 0
+            && !self.dac_direct()
             && self.active_deck_busy()
             && !self.is_gapless_preloaded()
             && !self.is_crossfading()
@@ -356,7 +357,9 @@ impl PlaybackEngine {
             return false;
         }
         self.bump_epoch();
-        let fade_blocked = self.gapless_pending.load(Ordering::Acquire)
+        let speed = if self.dac_direct() { 1.0 } else { speed };
+        let fade_blocked = self.dac_direct()
+            || self.gapless_pending.load(Ordering::Acquire)
             || !self.plays_without_reopen(decoded.shape(), decoded.format());
         let entry = match entry {
             Entry::Fade(_) if fade_blocked => Entry::Cut(Duration::ZERO),
@@ -453,8 +456,14 @@ impl PlaybackEngine {
         baked_rg: TrackReplayGain,
         deck: &Deck,
     ) -> VisualizerTap<EqSource<S>> {
+        // Private disabled controls isolate this stream from later EQ / ReplayGain edits.
+        let (eq, rg) = if self.dac_direct() {
+            (EqShared::new(false, &[0.0; equalizer::NUM_BANDS]), ReplayGainShared::new())
+        } else {
+            (self.eq.clone(), self.rg.clone())
+        };
         VisualizerTap::new(
-            EqSource::new(input, self.eq.clone(), self.rg.clone(), baked_rg, deck.fade.clone()),
+            EqSource::new(input, eq, rg, baked_rg, deck.fade.clone()),
             &self.viz,
             deck.viz_slot,
         )
@@ -504,7 +513,11 @@ impl PlaybackEngine {
             // Armed unconditionally, not gated on the setting: a faded pause
             // leaves the deck holding silence and the setting may have been
             // turned off in between. A zero-length ramp snaps back to unity.
-            let ramp = if self.xf.fade_on_pause() { crossfade::PAUSE_FADE_MS } else { 0 };
+            let ramp = if !self.dac_direct() && self.xf.fade_on_pause() {
+                crossfade::PAUSE_FADE_MS
+            } else {
+                0
+            };
             decks.active().fade.arm(None, 1.0, ramp, false);
         }
     }
@@ -668,6 +681,7 @@ impl PlaybackEngine {
     /// media frames the source actually handed over, which no later change to the ratio can
     /// retroactively alter.
     pub fn set_speed(&self, speed: f64) {
+        let speed = if self.dac_direct() { 1.0 } else { speed };
         self.lock_decks().set_speed_all(speed);
         // The tap sits *above* the converter, so it sees media-rate samples while the ear hears
         // them scaled: the analyzer needs the factor to place band edges on the pitch you hear.

@@ -3205,3 +3205,19 @@ msgstr ""
 #: ui/globals/signal-path.slint
 msgid "Bit-perfect to the ASIO driver. Processing inside the driver or DAC cannot be verified."
 msgstr ""
+
+#: ui/views/settings/output-section.slint
+msgid "DAC Direct"
+msgstr ""
+
+#: ui/views/settings/output-section.slint
+msgid "SPACE PRO AT · WASAPI exclusive, original rate and precision. Stereo lossless PCM up to 24 bits. EQ, ReplayGain, speed changes and fades are bypassed. If the format or device is unavailable, playback stops."
+msgstr ""
+
+#: ui/views/settings/output-section.slint
+msgid "Lower the headphone volume first. Stop playback and switch to SPACE PRO AT? Hardware volume is preferred. If unavailable, software attenuation remains active and is shown in Signal Path."
+msgstr ""
+
+#: ui/views/settings/output-section.slint
+msgid "Lower the headphone volume first. Unmute and set software volume to 100% for DAC playback?"
+msgstr ""

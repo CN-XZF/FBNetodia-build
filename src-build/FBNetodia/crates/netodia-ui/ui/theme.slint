@@ -78,7 +78,12 @@ export global Theme {
     // Chrome floating over busy content. **Nearly opaque on purpose**: softer and the artwork reads
     // through, leaving the control looking like a watermark. The residual translucency is what
     // keeps `IconButton`'s hover swap to solid `surface0` legible as a transition.
-    out property <brush> floating-chrome-bg: root.surface0.with-alpha(0.75);
+    // Shared materials use the active palette so a custom accent stays intact.
+    out property <bool> light-paper: root.is-light(root.base);
+    out property <brush> hairline: root.text.with-alpha(root.light-paper ? 0.10 : 0.12);
+    out property <brush> sheet: root.light-paper ? root.base.brighter(0.045) : root.base.brighter(0.36);
+    out property <brush> inset-fill: root.text.with-alpha(root.light-paper ? 0.055 : 0.075);
+    out property <brush> floating-chrome-bg: root.inset-fill;
 
     // `OverlayScrollbar`'s track for a bar on a **card** rather than the page. The default is
     // `surface0` at half alpha, which over a `surface0` dialog composites to exactly `surface0` and
@@ -91,11 +96,11 @@ export global Theme {
     out property <length> sidebar-min-w: 105px;
     out property <length> sidebar-max-w: 400px;
     out property <length> now-playing-h: 80px;
-    out property <length> toolbar-height: 50px;
+    out property <length> toolbar-height: 54px;
     out property <length> toolbar-button: 34px;
     out property <length> rail-row: 38px;
-    out property <length> rail-radius: 10px;
-    out property <brush> rail-selected: root.accent.with-alpha(0.16);
+    out property <length> rail-radius: 9px;
+    out property <brush> rail-selected: root.accent.with-alpha(0.15);
     out property <brush> rail-hover: root.text.with-alpha(0.06);
     out property <length> rail-icon: 20px;
     out property <length> focus-ring: 2px;
@@ -124,9 +129,9 @@ export global Theme {
     out property <length> track-list-inset: 7px;
 
     // Radii / spacing
-    out property <length> radius-sm: 4px;
-    out property <length> radius-md: 8px;
-    out property <length> radius-lg: 12px;
+    out property <length> radius-sm: 6px;
+    out property <length> radius-md: 10px;
+    out property <length> radius-lg: 16px;
     // The rounded mantle shell — the visible window outline in custom-frame windowed mode.
     // Deliberately decoupled from `radius-md` so component radii stay put when it moves.
     in-out property <length> shell-radius: 6px;
@@ -175,7 +180,7 @@ export global Theme {
 
     // Typography
     out property <length> font-size-sm: 12px;
-    out property <length> font-size-row: 13px;
+    out property <length> font-size-row: 14px;
     out property <length> font-size-md: 14px;
     out property <length> font-size-lg: 16px;
 
@@ -185,18 +190,18 @@ export global Theme {
     out property <length> text-size-step: 0.5px;
 
     // Shared by every view's header band; a subtitle reuses `font-size-sm` + `subtext0`.
-    out property <length> page-title-size: 20px;
-    out property <int> page-title-weight: 600;
+    out property <length> page-title-size: 24px;
+    out property <int> page-title-weight: 700;
     out property <brush> page-title-color: root.text;
 
     // The hero banners' title, a step above a page heading because it sits on a blurred band beside
     // the tile rather than a flat header row. **It has a ceiling**: the two heroes carrying a second
     // text line nest it inside the title row, so raising this spends the slack a chip row needs.
-    out property <length> hero-title-size: 22px;
+    out property <length> hero-title-size: 26px;
 
     // Easing is inlined at each `animate` site: Slint 1.16 can't expose an `easing` property
     // across the Rust boundary, and a global one warns at build time.
-    out property <duration> dur-fast: root.lightweight ? 120ms : 200ms;
+    out property <duration> dur-fast: root.lightweight ? 90ms : 165ms;
     out property <duration> dur-med: root.lightweight ? 140ms : 250ms;
     out property <duration> dur-spatial: root.lightweight ? 150ms : 400ms;
 

@@ -214,6 +214,7 @@ enum OutputModeKey {
     Shared,
     Exclusive,
     Asio,
+    Dac,
 }
 
 /// [`RateFallback`] as persisted, mirrored for the same reasons as [`OutputModeKey`].

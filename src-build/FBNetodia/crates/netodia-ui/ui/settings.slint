@@ -132,7 +132,8 @@ export global Settings {
         return @tr("System Default");
     }
     in-out property <int> output-mode-idx: 0;
-    out property <bool> exclusive-chosen: root.exclusive-supported && root.output-mode-idx == 1;
+    out property <bool> dac-chosen: root.asio-supported && root.output-mode-idx == 3;
+    out property <bool> exclusive-chosen: root.exclusive-supported && (root.output-mode-idx == 1 || root.dac-chosen);
     // The engine's own answer: exclusive output always follows the file's rate, and the toggle
     // counts only where it can do anything.
     out property <bool> rate-follows: root.exclusive-chosen || root.asio-chosen
