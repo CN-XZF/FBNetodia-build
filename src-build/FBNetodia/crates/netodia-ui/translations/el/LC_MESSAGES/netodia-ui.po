@@ -3227,8 +3227,8 @@ msgid "Lower the headphone volume first. Unmute and set software volume to 100% 
 msgstr "Lower the headphone volume first. Unmute and set software volume to 100% for DAC playback?"
 
 #: ui/views/settings/output-section.slint
-msgid "Experimental UAC2 for SPACE PRO AT. Stereo lossless PCM16/24 at source rate. No DSP or fallback. Session only."
-msgstr "Experimental UAC2 for SPACE PRO AT. Stereo lossless PCM16/24 at source rate. No DSP or fallback. Session only."
+msgid "Experimental SPACE PRO AT UAC2. Original-rate PCM16/24 or optional DSD. No DSP or fallback. Session only."
+msgstr "Experimental SPACE PRO AT UAC2. Original-rate PCM16/24 or optional DSD. No DSP or fallback. Session only."
 
 #: ui/views/settings/output-section.slint
 msgid "Lower headphone volume first. UsbDk takes the whole SPACE PRO AT during playback. Windows sound, microphone and buttons on this device may be unavailable. Startup hardware gain is limited to -40 dB or lower. Stop playback and switch for this session?"
@@ -3241,3 +3241,19 @@ msgstr "UsbDk x64 runtime not detected in Program Files. Native USB requires a s
 #: ui/globals/signal-path.slint
 msgid "Bit-perfect PCM at USB submission. Processing inside the DAC cannot be verified."
 msgstr "Bit-perfect PCM at USB submission. Processing inside the DAC cannot be verified."
+
+#: ui/views/settings/output-section.slint
+msgid "Experimental stereo DSF / uncompressed DFF, DSD64–256. Native DSD uses RAW. DoP wraps the same bits. Software volume is bypassed except mute."
+msgstr "Experimental stereo DSF / uncompressed DFF, DSD64–256. Native DSD uses RAW. DoP wraps the same bits. Software volume is bypassed except mute."
+
+#: ui/views/settings/output-section.slint
+msgid "Disconnect headphones first and lower external gain. Full output or noise is possible. The SPACE PRO AT RAW byte order and DoP detection have not been verified on hardware. Software volume is bypassed except mute. Stop playback and enable this route for this session?"
+msgstr "Disconnect headphones first and lower external gain. Full output or noise is possible. The SPACE PRO AT RAW byte order and DoP detection have not been verified on hardware. Software volume is bypassed except mute. Stop playback and enable this route for this session?"
+
+#: ui/views/settings/output-section.slint
+msgid "Hardware only · software gain bypassed"
+msgstr "Hardware only · software gain bypassed"
+
+#: ui/globals/signal-path.slint
+msgid "Bit-perfect DSD at USB submission. DAC recognition and internal processing are unverified."
+msgstr "Bit-perfect DSD at USB submission. DAC recognition and internal processing are unverified."

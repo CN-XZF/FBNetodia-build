@@ -11,7 +11,7 @@
 /// entry in the four `.desktop` sources.
 pub const AUDIO_EXTENSIONS: &[&str] = &[
     "mp3", "flac", "m4a", "m4b", "aac", "ogg", "oga", "opus", "wav", "aiff", "aif", "aifc", "mka",
-    "caf",
+    "caf", "dsf", "dff",
 ];
 
 /// True when `ext` — a file extension without the dot, in any case — is one we

@@ -53,12 +53,14 @@ pub enum OutputFormat {
     /// Precision is assessed at the driver boundary.
     Asio(AsioFormat),
     NativeUsb(DeviceFormat),
+    UsbDsd(netodia_audio::player::source::dsd::Wire),
 }
 
 impl OutputFormat {
     /// Whether a source in `source` reaches the card unchanged through this format.
     pub fn carries(self, source: SourceFormat) -> bool {
         match self {
+            Self::UsbDsd(_) => source == SourceFormat::DSD,
             Self::Shared(_) => false,
             Self::Asio(format) => format.carries(source),
             Self::Exclusive(format) | Self::NativeUsb(format) => format.carries(source),
@@ -71,6 +73,12 @@ impl fmt::Display for OutputFormat {
         match self {
             Self::Shared(format) => format.fmt(f),
             Self::Exclusive(format) => format.fmt(f),
+            Self::UsbDsd(netodia_audio::player::source::dsd::Wire::Native) => {
+                f.write_str("Native DSD · RAW U32_BE")
+            }
+            Self::UsbDsd(netodia_audio::player::source::dsd::Wire::Dop) => {
+                f.write_str("DoP · 24-bit")
+            }
             Self::NativeUsb(format) => write!(f, "USB UAC2 {format}"),
             Self::Asio(format) => write!(f, "ASIO {format}"),
         }

@@ -124,11 +124,13 @@ fn install_pickers(ui: &AppWindow, state: &AppState, choice: OutputChoice) {
     let weak = ui.as_weak();
     g.on_list_output_devices(move || list_devices(weak.clone(), &state_list, &shadow_list));
 
+    g.on_usb_dsd_changed(pick(state, &shadow, Picked::pick_dsd));
     let on_mode = pick(state, &shadow, Picked::pick_mode);
     let weak = ui.as_weak();
     g.on_output_mode_changed(move |idx| {
         on_mode(idx);
         if let Some(ui) = weak.upgrade() {
+            ui.global::<Settings>().set_usb_dsd_idx(0);
             refresh_picker(&ui);
         }
     });
@@ -190,13 +192,12 @@ fn apply(state: &AppState, shadow: &Shadow) {
     let shadow = Arc::clone(shadow);
     state.persist_blocking("persist output choice", move |paths| {
         let choice = shadow.lock().choice.clone();
-        if ctx.engine.dac_direct() || matches!(choice.mode, OutputMode::Dac | OutputMode::NativeUsb)
-        {
+        if ctx.engine.dac_direct() || choice.mode == OutputMode::Dac || choice.mode.usb() {
             library::playback::player_stop(&ctx)?;
         }
         library::playback::player_set_output_choice(&ctx, choice.clone());
         // USB redirection requires explicit consent on every launch.
-        if choice.mode == OutputMode::NativeUsb {
+        if choice.mode.usb() {
             return Ok(());
         }
         let change = cloud.reselect_surround();
@@ -227,7 +228,7 @@ fn refresh_picker(ui: &AppWindow) {
 fn list_devices(weak: Weak<AppWindow>, state: &AppState, shadow: &Shadow) -> i32 {
     // The picker's timer keeps firing behind a window hidden to the tray, where nobody reads it.
     // The listing it already shows is the answer, so a waiting dropdown opens at once.
-    if !tray_bridge::is_window_visible() || shadow.lock().choice.mode == OutputMode::NativeUsb {
+    if !tray_bridge::is_window_visible() || shadow.lock().choice.mode.usb() {
         return shadow.lock().listing_applied;
     }
     let (revision, asio) = {
@@ -309,14 +310,23 @@ impl Picked {
         }
     }
 
+    fn pick_dsd(&mut self, idx: i32) {
+        if cfg!(target_os = "windows") && self.choice.mode.usb() {
+            self.choice.mode = match idx {
+                1 => OutputMode::NativeDsd,
+                2 => OutputMode::Dop,
+                _ => OutputMode::NativeUsb,
+            };
+        }
+    }
+
     fn pick_mode(&mut self, idx: i32) {
         let mode = mode_from_index(idx);
         if (self.choice.mode == OutputMode::Asio) != (mode == OutputMode::Asio) {
             self.choice.device = None;
         }
         if self.choice.mode != mode
-            && (matches!(mode, OutputMode::Dac | OutputMode::NativeUsb)
-                || self.choice.mode == OutputMode::NativeUsb)
+            && (mode == OutputMode::Dac || mode.usb() || self.choice.mode.usb())
         {
             self.choice.device = None;
         }
@@ -393,7 +403,11 @@ impl Picked {
             // card listed, which is what the claim takes.
             None if matches!(
                 self.choice.mode,
-                OutputMode::Asio | OutputMode::Dac | OutputMode::NativeUsb
+                OutputMode::Asio
+                    | OutputMode::Dac
+                    | OutputMode::NativeUsb
+                    | OutputMode::NativeDsd
+                    | OutputMode::Dop
             ) =>
             {
                 None
@@ -415,7 +429,7 @@ fn mode_index(mode: OutputMode) -> i32 {
         OutputMode::Exclusive => 1,
         OutputMode::Asio => 2,
         OutputMode::Dac => 3,
-        OutputMode::NativeUsb => 4,
+        OutputMode::NativeUsb | OutputMode::NativeDsd | OutputMode::Dop => 4,
     }
 }
 

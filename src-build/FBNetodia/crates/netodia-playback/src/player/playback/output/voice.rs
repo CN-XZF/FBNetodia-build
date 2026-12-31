@@ -490,6 +490,43 @@ impl VoicePull {
         written
     }
 
+    #[cfg(target_os = "windows")]
+    pub(super) fn raw_dsd(
+        &mut self,
+        out: &mut [u8],
+        width: usize,
+        busy: bool,
+    ) -> std::io::Result<bool> {
+        self.service();
+        if self.shared.paused.load(Ordering::SeqCst) {
+            return Ok(false);
+        }
+        let Some(loaded) = self.current.as_mut() else {
+            return Ok(false);
+        };
+        if busy
+            || loaded.source.format() != SourceFormat::DSD
+            || loaded.source.shape() != self.device
+        {
+            return Err(std::io::Error::other("Invalid source on raw DSD bus"));
+        }
+        let count = loaded.source.read_dsd(out)?;
+        if count > out.len() || !count.is_multiple_of(width) {
+            return Err(std::io::Error::other("Partial DSD frame"));
+        }
+        self.shared.frames.fetch_add((count / width) as u64, Ordering::Relaxed);
+        // DSD has no software gain. Muting substitutes a balanced DSD idle pattern.
+        if self.shared.volume.load() <= 0.0 {
+            out.fill(0x69);
+        }
+        let waiting = loaded.source.is_buffering();
+        self.shared.buffering.store(waiting, Ordering::Relaxed);
+        if count < out.len() && !waiting {
+            self.finish_current();
+        }
+        Ok(true)
+    }
+
     /// Render at `device` from here on, mid-source included.
     ///
     /// Only while no stream is pulling, which is what `output::AudioOutput::reopen` guarantees by

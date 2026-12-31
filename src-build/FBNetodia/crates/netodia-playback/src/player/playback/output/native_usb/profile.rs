@@ -1,6 +1,6 @@
-//! SPACE PRO AT, high speed UAC2 firmware 1.00.
+//! SPACE PRO AT, high speed UAC2, bcdDevice 0x0001.
 //! Captured standard configuration descriptor only (no serial strings).
-//! AC 1, clock 1, feature 10; AS 2 alt 1/2 stereo PCM16/24. OUT 07 is
+//! AC 1, clock 1, feature 10; AS 2 alt 1/2 PCM16/24, alt 4 RAW. OUT 07 is
 //! asynchronous every 125 us (776 bytes); IN 83 carries 16.16 feedback every ms.
 //! Reject unknown firmware layouts before changing any device state.
 use std::io::{Error, Result};

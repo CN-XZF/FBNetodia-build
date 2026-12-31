@@ -51,6 +51,9 @@ pub struct SourceFormat {
 }
 
 impl SourceFormat {
+    /// Raw DSD is read exclusively through the dedicated byte interface.
+    pub const DSD: Self = Self { bits: 1, float: false, lossy: false };
+
     /// What a source with nothing to say for itself reports.
     pub const F32: Self = Self { bits: 32, float: true, lossy: false };
 
@@ -147,6 +150,12 @@ pub trait AudioSource: Iterator<Item = Sample> + Send {
 
     /// What the decoder at the bottom of this source produced. A wrapper forwards it.
     fn format(&self) -> SourceFormat;
+
+    /// Interleaved stereo DSD bytes in time order, oldest bit first. PCM sources
+    /// and DSP wrappers must never be treated as raw data.
+    fn read_dsd(&mut self, _out: &mut [u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::other("Source is not a raw DSD stream"))
+    }
 
     /// Speaker positions in WAVEFORMATEXTENSIBLE order where the decoder can identify them.
     fn channel_mask(&self) -> Option<u32> {

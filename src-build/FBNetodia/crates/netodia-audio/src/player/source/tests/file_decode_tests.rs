@@ -55,7 +55,21 @@ fn probe_duration_is_none_when_nothing_decodes() -> Result<(), AppError> {
 #[test]
 fn every_scanned_extension_reaches_a_decoder() -> Result<(), AppError> {
     for extension in netodia_core::utils::audio_ext::AUDIO_EXTENSIONS {
-        let decoder = FileDecoder::open(&asset(&format!("silence.{extension}")))?;
+        use crate::player::source::dsd;
+        let path = asset(&format!("silence.{extension}"));
+        if dsd::is_path(&path) {
+            for wire in [dsd::Wire::Native, dsd::Wire::Dop] {
+                let mut decoder = dsd::Source::open(&path, wire, Duration::ZERO)?;
+                assert_eq!(decoder.channels().get(), 2);
+                assert_eq!(decoder.sample_rate().get() * wire.bits(), 2_822_400);
+                let mut raw = [0; 8];
+                assert_eq!(decoder.read_dsd(&mut raw)?, 8);
+                assert_eq!(raw, [0x69; 8]);
+                assert_eq!(decoder.next(), None);
+            }
+            continue;
+        }
+        let decoder = FileDecoder::open(&path)?;
         assert!(decoder.sample_rate().get() > 0, "{extension}");
         assert!(decoder.channels().get() > 0, "{extension}");
     }

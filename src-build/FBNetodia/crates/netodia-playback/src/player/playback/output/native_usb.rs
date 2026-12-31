@@ -8,6 +8,7 @@ use super::{
     mmcss,
 };
 use netodia_audio::player::source::audio::{Shape, SourceFormat};
+use netodia_audio::player::source::dsd::Wire;
 use netodia_core::error::{AppError, describe};
 use profile::{CAPACITY, Clock, MICROFRAMES};
 use std::io::{Error, Result};
@@ -56,6 +57,30 @@ pub(super) fn open(
 ) -> std::result::Result<Session, AppError> {
     let (alt, wire) =
         pcm(shape, format).map_err(|e| AppError::io("Unsupported native USB source", e))?;
+    start(shape, alt, OutputFormat::NativeUsb(wire), feed)
+}
+
+pub(super) fn open_dsd(
+    shape: Shape,
+    wire: Wire,
+    feed: &Feed,
+) -> std::result::Result<Session, AppError> {
+    if shape.channels.get() != 2 || !wire.valid_clock(shape.rate.get()) {
+        return Err(AppError::Player("Invalid DSD carrier clock".into()));
+    }
+    let alt = match wire {
+        Wire::Native => 4,
+        Wire::Dop => 2,
+    };
+    start(shape, alt, OutputFormat::UsbDsd(wire), feed)
+}
+
+fn start(
+    shape: Shape,
+    alt: u8,
+    wire: OutputFormat,
+    feed: &Feed,
+) -> std::result::Result<Session, AppError> {
     if !installed() {
         return Err(AppError::Player("UsbDk x64 runtime not installed".into()));
     }
@@ -117,7 +142,7 @@ fn configure(device: &Device, hz: u32, alt: u8) -> Result<()> {
 fn run(
     shape: Shape,
     alt: u8,
-    format: DeviceFormat,
+    format: OutputFormat,
     feed: &Feed,
     ready: &SyncSender<Result<Negotiated>>,
     stop: &Receiver<()>,
@@ -125,7 +150,21 @@ fn run(
     let device = Device::open()?;
     let hz = shape.rate.get();
     configure(&device, hz, alt)?;
-    let mut clock = Clock::new(hz, 2 * format.bytes_per_sample() as u64);
+    if matches!(format, OutputFormat::UsbDsd(_)) {
+        device.verify_streaming_interface(alt)?;
+        if u32::from_le_bytes(device.control(true, 0x100, 1, [0; 4])?) != hz {
+            return Err(Error::other("Unexpected DSD carrier rate"));
+        }
+    }
+    let frame_bytes = match format {
+        OutputFormat::UsbDsd(Wire::Native) => 8,
+        OutputFormat::UsbDsd(Wire::Dop) => 6,
+        OutputFormat::NativeUsb(pcm) => 2 * pcm.bytes_per_sample(),
+        _ => return Err(Error::other("Invalid USB route")),
+    };
+    let mut marker = 0x05;
+    let mut raw = vec![0x69; CAPACITY];
+    let mut clock = Clock::new(hz, frame_bytes as u64);
     let mut data = Vec::with_capacity(CAPACITY);
     let mut block = vec![0.0; CAPACITY / 2];
     let mut sizes = [0; MICROFRAMES];
@@ -141,7 +180,10 @@ fn run(
     // reported as active until both the first write and feedback have completed.
     for (out, input) in writes.iter_mut().zip(&mut reads) {
         let frames = clock.schedule(&mut sizes)?;
-        data.resize(frames * 2 * format.bytes_per_sample(), 0);
+        data.resize(frames * frame_bytes, 0);
+        if let OutputFormat::UsbDsd(wire) = format {
+            pack(wire, &raw[..frames * (wire.bits() as usize / 4)], &mut data, &mut marker);
+        }
         out.output(&sizes, &data)?;
         input.feedback()?;
     }
@@ -155,16 +197,33 @@ fn run(
             clock.feedback(input.complete()?)?;
             input.feedback()?;
             let frames = clock.schedule(&mut sizes)?;
-            let samples = &mut block[..2 * frames];
-            feed.fill(samples);
-            encode::encode(samples, format, &mut data);
+            match format {
+                OutputFormat::NativeUsb(pcm) => {
+                    let samples = &mut block[..2 * frames];
+                    feed.fill(samples);
+                    encode::encode(samples, pcm, &mut data);
+                }
+                OutputFormat::UsbDsd(wire) => {
+                    let width = wire.bits() as usize / 4;
+                    let source = &mut raw[..frames * width];
+                    feed.health.beat();
+                    if let Some(mut pull) = feed.pull.try_lock() {
+                        pull.raw_dsd(source, width)?;
+                    } else {
+                        source.fill(0x69);
+                    }
+                    data.resize(frames * frame_bytes, 0);
+                    pack(wire, source, &mut data, &mut marker);
+                }
+                _ => return Err(Error::other("Invalid USB route")),
+            }
             out.output(&sizes, &data)?;
             if first {
                 let negotiated = Negotiated {
                     device_name: Some("TANCHJIM SPACE PRO AT · Native USB".to_owned()),
                     shape,
                     channel_mask: Some(3),
-                    format: OutputFormat::NativeUsb(format),
+                    format,
                     fallback: None,
                     hardware_volume: false,
                     device_level: None,
@@ -182,9 +241,41 @@ fn run(
     Ok(())
 }
 
+// Canonical input is L0,R0,L1,R1,... in chronological MSB-first order.
+// RAW uses the separate UAC2 alt 4. DoP's little-endian 24-bit subslots carry
+// the oldest byte at bit 15, and both channels share a single alternating marker.
+fn pack(wire: Wire, src: &[u8], out: &mut [u8], marker: &mut u8) {
+    match wire {
+        Wire::Native => {
+            for (s, d) in src.chunks_exact(8).zip(out.chunks_exact_mut(8)) {
+                d.copy_from_slice(&[s[0], s[2], s[4], s[6], s[1], s[3], s[5], s[7]]);
+            }
+        }
+        Wire::Dop => {
+            for (s, d) in src.chunks_exact(4).zip(out.chunks_exact_mut(6)) {
+                d.copy_from_slice(&[s[2], s[0], *marker, s[3], s[1], *marker]);
+                *marker = !*marker;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn native_dsd_and_dop_are_distinct_and_preserve_channel_bits() {
+        let mut marker = 5;
+        let mut raw = [0; 8];
+        pack(Wire::Native, &[1, 2, 3, 4, 5, 6, 7, 8], &mut raw, &mut marker);
+        assert_eq!(raw, [1, 3, 5, 7, 2, 4, 6, 8]);
+        let mut dop = [0; 6];
+        pack(Wire::Dop, &[1, 2, 3, 4], &mut dop, &mut marker);
+        assert_eq!(dop, [3, 1, 5, 4, 2, 5]);
+        pack(Wire::Dop, &[5, 6, 7, 8], &mut dop, &mut marker);
+        assert_eq!(dop, [7, 5, 250, 8, 6, 250]);
+        assert_eq!(marker, 5);
+    }
     use crate::player::playback::output::OutputRequest;
     use crate::player::playback::tests::helpers::shape;
 

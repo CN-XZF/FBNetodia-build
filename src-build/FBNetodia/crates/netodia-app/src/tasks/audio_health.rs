@@ -197,7 +197,7 @@ fn stop_direct(ctx: &crate::state::PlaybackContext) {
     }
     if ctx.engine.native_usb() {
         toast::notify(ToastKind::PlaybackFailed,
-            "Native USB 已停止，未回退。请检查 UsbDk、单台 SPACE PRO AT、时钟反馈及 16/24 位无损立体声格式。".to_owned());
+            "Native USB 已停止，未回退。请检查 UsbDk、单台 SPACE PRO AT、时钟反馈和音频格式。播放 DSD 前请确认输出方式。".to_owned());
         return;
     }
     toast::notify(ToastKind::PlaybackFailed,

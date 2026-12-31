@@ -424,6 +424,14 @@ impl AudioOutput {
                 (Stream::Shared(stream), named)
             }
             #[cfg(target_os = "windows")]
+            OutputRequest::UsbDsd { shape, wire } => {
+                self.reported = None;
+                (
+                    Stream::NativeUsb(native_usb::open_dsd(*shape, *wire, &self.feed)?),
+                    Named::Present,
+                )
+            }
+            #[cfg(target_os = "windows")]
             OutputRequest::NativeUsb { shape, format } => {
                 self.reported = None;
                 (Stream::NativeUsb(native_usb::open(*shape, *format, &self.feed)?), Named::Present)

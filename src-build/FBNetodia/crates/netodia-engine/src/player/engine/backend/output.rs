@@ -298,7 +298,7 @@ impl PlaybackEngine {
         let exclusive = choice.mode != OutputMode::Shared;
         let decks = self.lock_decks();
         let direct_transition = (self.dac_direct()
-            || matches!(choice.mode, OutputMode::Dac | OutputMode::NativeUsb))
+            || (choice.mode == OutputMode::Dac || choice.mode.usb()))
             && *self.output.choice.lock() != choice;
         if direct_transition {
             self.clear_decks(&decks);
@@ -350,13 +350,23 @@ impl PlaybackEngine {
                 },
             }),
             #[cfg(target_os = "windows")]
-            OutputMode::NativeUsb => OutputRequest::NativeUsb { shape, format },
+            OutputMode::NativeUsb | OutputMode::NativeDsd | OutputMode::Dop => {
+                if let Some(wire) = choice.mode.dsd()
+                    && format == SourceFormat::DSD
+                {
+                    OutputRequest::UsbDsd { shape, wire }
+                } else {
+                    OutputRequest::NativeUsb { shape, format }
+                }
+            }
             #[cfg(target_os = "windows")]
             OutputMode::Asio => {
                 OutputRequest::Asio { driver: choice.device.clone(), rate: shape.rate }
             }
             #[cfg(not(target_os = "windows"))]
-            OutputMode::Asio | OutputMode::NativeUsb => OutputRequest::default(),
+            OutputMode::Asio | OutputMode::NativeUsb | OutputMode::NativeDsd | OutputMode::Dop => {
+                OutputRequest::default()
+            }
             OutputMode::Shared => {
                 let rate = self.output.follow_rate.load(Ordering::Relaxed).then_some(shape.rate);
                 choice.shared_request(rate)
@@ -366,12 +376,20 @@ impl PlaybackEngine {
 
     /// Direct playback is pinned to a specific Windows endpoint.
     pub fn dac_direct(&self) -> bool {
-        matches!(self.output.choice.lock().mode, OutputMode::Dac | OutputMode::NativeUsb)
+        let mode = self.output.choice.lock().mode;
+        mode == OutputMode::Dac || mode.usb()
     }
 
     /// Native packets go straight to the UAC2 streaming interface, never to WASAPI.
     pub fn native_usb(&self) -> bool {
-        self.output.choice.lock().mode == OutputMode::NativeUsb
+        self.output.choice.lock().mode.usb()
+    }
+
+    pub fn dsd_wire(&self) -> Option<netodia_audio::player::source::dsd::Wire> {
+        if !cfg!(target_os = "windows") {
+            return None;
+        }
+        self.output.choice.lock().mode.dsd()
     }
 
     /// The health task handles the transport stop outside the decks lock.
@@ -391,6 +409,10 @@ impl PlaybackEngine {
         format: SourceFormat,
         mask: Option<u32>,
     ) -> bool {
+        if format == SourceFormat::DSD {
+            return shape.channels.get() == 2
+                && self.dsd_wire().is_some_and(|wire| wire.valid_clock(shape.rate.get()));
+        }
         if self.dac_direct()
             && (format.lossy
                 || format.float

@@ -338,3 +338,20 @@ fn native_usb_drops_os_endpoint_and_rejects_pending_listing() {
     assert!(picked.take_listing(cards(&["old"]), Some(system_default()), 1).is_none());
     assert_eq!(picked.choice.mode, OutputMode::NativeUsb);
 }
+
+#[cfg(target_os = "windows")]
+#[test]
+fn native_dsd_requires_usb_and_never_selects_dop_as_fallback() {
+    let mut p = picked(None);
+    p.pick_dsd(1);
+    assert!(!p.choice.mode.usb());
+    p.pick_mode(4);
+    p.pick_dsd(1);
+    assert_eq!(p.choice.mode, OutputMode::NativeDsd);
+    assert_eq!(mode_index(p.choice.mode), 4);
+    p.pick_dsd(2);
+    assert_eq!(p.choice.mode, OutputMode::Dop);
+    p.pick_mode(0);
+    p.pick_mode(4);
+    assert_eq!(p.choice.mode, OutputMode::NativeUsb);
+}

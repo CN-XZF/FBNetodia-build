@@ -15,6 +15,22 @@ pub enum OutputMode {
     /// Pinned, fail-closed WASAPI playback for a SPACE PRO AT.
     Dac,
     NativeUsb,
+    NativeDsd,
+    Dop,
+}
+
+impl OutputMode {
+    pub fn usb(self) -> bool {
+        matches!(self, Self::NativeUsb | Self::NativeDsd | Self::Dop)
+    }
+    pub fn dsd(self) -> Option<netodia_audio::player::source::dsd::Wire> {
+        use netodia_audio::player::source::dsd::Wire;
+        match self {
+            Self::NativeDsd => Some(Wire::Native),
+            Self::Dop => Some(Wire::Dop),
+            _ => None,
+        }
+    }
 }
 
 /// What an open asks the device for.
@@ -28,6 +44,11 @@ pub enum OutputRequest {
         device: Option<String>,
     },
     Exclusive(ExclusiveRequest),
+    #[cfg(target_os = "windows")]
+    UsbDsd {
+        shape: Shape,
+        wire: netodia_audio::player::source::dsd::Wire,
+    },
     #[cfg(target_os = "windows")]
     NativeUsb {
         shape: Shape,
@@ -137,7 +158,7 @@ pub struct OutputDevice {
 impl OutputRequest {
     pub(super) fn direct(&self) -> bool {
         #[cfg(target_os = "windows")]
-        if matches!(self, Self::NativeUsb { .. }) {
+        if matches!(self, Self::NativeUsb { .. } | Self::UsbDsd { .. }) {
             return true;
         }
         matches!(self, Self::Exclusive(request) if request.dac_direct)

@@ -18,6 +18,7 @@ export enum DialogKind {
     clear-queue,
     bit-perfect-exclusive,
     bit-perfect-asio,
+    usb-dsd,
     native-usb,
     dac-direct,
     dac-volume,
@@ -140,6 +141,11 @@ export global Dialog {
             WindowChrome.restart-backdrop();
         } else if (root.kind == DialogKind.clear-queue) {
             Queue.clear-queue();
+        } else if (root.kind == DialogKind.usb-dsd) {
+            if Settings.native-usb-chosen && Settings.native-usb-installed && (root.target-id == 1 || root.target-id == 2) {
+                Settings.usb-dsd-idx = root.target-id;
+                Settings.usb-dsd-changed(root.target-id);
+            }
         } else if (root.kind == DialogKind.native-usb) {
             if (Settings.native-usb-installed) {
                 Settings.output-mode-idx = 4;

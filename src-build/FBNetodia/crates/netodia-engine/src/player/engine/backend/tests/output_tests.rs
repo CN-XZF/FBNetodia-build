@@ -184,5 +184,27 @@ async fn dac_direct_pins_the_endpoint_and_disables_processing()
             OutputRequest::NativeUsb { shape, format }
         );
     }
+    for mode in [super::OutputMode::NativeDsd, super::OutputMode::Dop] {
+        engine.set_output_choice(OutputChoice { mode, ..OutputChoice::default() });
+        let Some(wire) = mode.dsd() else {
+            return Err(netodia_core::error::AppError::Player("Missing DSD wire".into()));
+        };
+        assert_eq!(engine.dsd_wire(), Some(wire));
+        for hz in [2_822_400, 5_644_800, 11_289_600] {
+            let shape = Shape {
+                rate: NonZero::new(hz / wire.bits()).unwrap_or(NonZero::<u32>::MIN),
+                ..hi_res
+            };
+            assert!(engine.supports_native_source(shape, SourceFormat::DSD, None));
+            assert_eq!(
+                engine.wanted_request(shape, SourceFormat::DSD),
+                OutputRequest::UsbDsd { shape, wire }
+            );
+            assert_eq!(
+                engine.wanted_request(shape, format),
+                OutputRequest::NativeUsb { shape, format }
+            );
+        }
+    }
     Ok(())
 }

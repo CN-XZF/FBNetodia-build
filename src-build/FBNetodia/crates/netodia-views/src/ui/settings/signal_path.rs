@@ -81,7 +81,12 @@ fn paint(ui: &AppWindow, path: Option<&SignalPath>) {
     let inputs = &path.inputs;
     let source = inputs.source.shape;
     let device = &inputs.negotiated;
-    g.set_native_usb(matches!(device.format, OutputFormat::NativeUsb(_)));
+    g.set_native_usb(matches!(device.format, OutputFormat::NativeUsb(_) | OutputFormat::UsbDsd(_)));
+    g.set_dsd_route(match device.format {
+        OutputFormat::UsbDsd(wire) if wire.bits() == 32 => "Native DSD".into(),
+        OutputFormat::UsbDsd(_) => "DoP".into(),
+        _ => SharedString::new(),
+    });
     g.set_asio(matches!(device.format, OutputFormat::Asio(_)));
     g.set_exclusive(matches!(device.format, OutputFormat::Exclusive(_)));
     let fallback = device.fallback.as_ref();
@@ -91,7 +96,14 @@ fn paint(ui: &AppWindow, path: Option<&SignalPath>) {
         _ => SharedString::new(),
     });
     g.set_refused_by(util::opt_shared(fallback.and_then(|fallback| fallback.device.as_deref())));
-    let source_rate = rate_text(source.rate.get());
+    let source_rate = match device.format {
+        OutputFormat::UsbDsd(wire) => format!(
+            "DSD{} · {} Hz",
+            source.rate.get() * wire.bits() / 44100,
+            source.rate.get() * wire.bits()
+        ),
+        _ => rate_text(source.rate.get()),
+    };
     let device_rate = rate_text(device.shape.rate.get());
     g.set_source_format(
         format!("{source_rate} · {} · {} ch", inputs.source.format, source.channels).into(),

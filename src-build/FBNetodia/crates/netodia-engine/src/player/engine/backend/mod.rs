@@ -26,6 +26,7 @@ use std::time::Duration;
 
 use netodia_audio::player::source::audio::AudioSource;
 use netodia_audio::player::source::buffered::BufferedAudioSource;
+use netodia_audio::player::source::dsd;
 use netodia_audio::player::source::file_decode::FileDecoder;
 use netodia_core::error::AppError;
 use netodia_core::error::describe;
@@ -284,6 +285,16 @@ impl PlaybackEngine {
         if !self.is_playback_request_current(generation) {
             return Ok(());
         }
+        if dsd::is_path(Path::new(file_path)) {
+            let start = start_position_ms.map_or(Duration::ZERO, Duration::from_millis);
+            let wire = self.dsd_wire().ok_or_else(|| {
+                AppError::Player("请先在 Native USB 中确认 Native DSD 或 DoP 输出".into())
+            })?;
+            let source = dsd::Source::open(Path::new(file_path), wire, start)
+                .map_err(|err| AppError::io("DSD source", err))?;
+            self.play_prepared_dsd(generation, source, wire, volume, start)?;
+            return Ok(());
+        }
         let fade_ms = self.manual_fade_ms(start_position_ms);
 
         // Probe, seek and prefill outside the deck lock. After mounting, the callback only
@@ -313,6 +324,35 @@ impl PlaybackEngine {
         let source = BufferedAudioSource::from_positioned(decoded)?;
         self.start_track(source, baked_rg, entry, volume, speed, Some(generation));
         Ok(())
+    }
+
+    /// Mount the bitstream directly. A mode change during prefetch cancels the mount.
+    pub fn play_prepared_dsd(
+        &self,
+        generation: u64,
+        source: dsd::Source,
+        wire: dsd::Wire,
+        volume: f64,
+        start: Duration,
+    ) -> Result<bool, AppError> {
+        let decks = self.lock_decks();
+        if !self.is_playback_request_current(generation) || self.dsd_wire() != Some(wire) {
+            return Ok(false);
+        }
+        self.bump_epoch();
+        self.crossfade_armed.store(false, Ordering::Release);
+        self.gapless_pending.store(false, Ordering::Release);
+        decks.pause_all();
+        let gain = self.prepare_output_for(&decks, &source, volume);
+        if !self.negotiated().is_some_and(|device| {
+            device.format == netodia_playback::player::playback::output::OutputFormat::UsbDsd(wire)
+                && device.shape == source.shape()
+        }) {
+            self.clear_decks(&decks);
+            return Err(AppError::Player("DSD 直连未就绪，已停止，未切换至 PCM".into()));
+        }
+        decks.cut_to(gain, 1.0, start, |_| source);
+        Ok(true)
     }
 
     /// Play a source that another layer has already opened and positioned, including a buffered
@@ -650,6 +690,23 @@ impl PlaybackEngine {
         };
 
         let position = Duration::from_millis(position_ms);
+        if dsd::is_path(Path::new(file_path)) {
+            let Some(wire) = self.dsd_wire() else {
+                return;
+            };
+            match dsd::Source::open(Path::new(file_path), wire, position) {
+                Ok(source) => {
+                    let decks = self.lock_decks();
+                    if self.dsd_wire() == Some(wire)
+                        && self.negotiated().is_none_or(|out| out.shape == source.shape())
+                    {
+                        decks.active().voice.replace(source, position, mounted);
+                    }
+                }
+                Err(err) => log::warn!("DSD seek failed: {}", describe(&err)),
+            }
+            return;
+        }
         let mut decoded = match FileDecoder::open(Path::new(file_path)) {
             Ok(decoded) => decoded,
             Err(e) => {
@@ -704,6 +761,11 @@ impl PlaybackEngine {
             self.gapless_pending.store(false, Ordering::Release);
             return;
         };
+
+        if self.dsd_wire().is_some() || dsd::is_path(Path::new(path)) {
+            self.gapless_pending.store(false, Ordering::Release);
+            return;
+        }
 
         // Snapshot before the unlocked decode: a mismatch below means the decks
         // moved out from under this preload, so staging anyway would queue the

@@ -3206,8 +3206,8 @@ msgid "Lower the headphone volume first. Unmute and set software volume to 100% 
 msgstr "请先调低耳放音量。确认取消静音并将软件音量调至 100%？"
 
 #: ui/views/settings/output-section.slint
-msgid "Experimental UAC2 for SPACE PRO AT. Stereo lossless PCM16/24 at source rate. No DSP or fallback. Session only."
-msgstr "SPACE PRO AT 实验性 UAC2 直连，仅限双声道 16/24 位无损 PCM，跟随原采样率。旁路 DSP，失败即停，仅本次运行有效。"
+msgid "Experimental SPACE PRO AT UAC2. Original-rate PCM16/24 or optional DSD. No DSP or fallback. Session only."
+msgstr "SPACE PRO AT 实验性 UAC2 直连，支持原采样率 16/24 位无损立体声 PCM，可选 DSD。旁路 DSP，失败即停，仅本次运行有效。"
 
 #: ui/views/settings/output-section.slint
 msgid "Lower headphone volume first. UsbDk takes the whole SPACE PRO AT during playback. Windows sound, microphone and buttons on this device may be unavailable. Startup hardware gain is limited to -40 dB or lower. Stop playback and switch for this session?"
@@ -3220,3 +3220,19 @@ msgstr "未在 Program Files 检测到 UsbDk x64 运行库。Native USB 需要�
 #: ui/globals/signal-path.slint
 msgid "Bit-perfect PCM at USB submission. Processing inside the DAC cannot be verified."
 msgstr "Bit-perfect。播放器提交给 USB 的 PCM 样本保持原样，无法验证 DAC 内部处理。"
+
+#: ui/views/settings/output-section.slint
+msgid "Experimental stereo DSF / uncompressed DFF, DSD64–256. Native DSD uses RAW. DoP wraps the same bits. Software volume is bypassed except mute."
+msgstr "实验性支持双声道 DSF 和未压缩 DFF，DSD64–256。原生模式走 RAW，DoP 封装原始位流。软件音量仅静音有效。"
+
+#: ui/views/settings/output-section.slint
+msgid "Disconnect headphones first and lower external gain. Full output or noise is possible. The SPACE PRO AT RAW byte order and DoP detection have not been verified on hardware. Software volume is bypassed except mute. Stop playback and enable this route for this session?"
+msgstr "请先拔下耳机并调低外部放大器增益。设备可能满音量输出或产生噪声。SPACE PRO AT 的 RAW 字节序与 DoP 识别尚未通过实机验证。软件音量仅静音有效。停止播放并在本次运行中启用吗？"
+
+#: ui/views/settings/output-section.slint
+msgid "Hardware only · software gain bypassed"
+msgstr "仅硬件控制 · 软件增益已旁路"
+
+#: ui/globals/signal-path.slint
+msgid "Bit-perfect DSD at USB submission. DAC recognition and internal processing are unverified."
+msgstr "Bit-perfect。提交给 USB 的 DSD 位流保持原样，DAC 识别和内部处理尚未验证。"

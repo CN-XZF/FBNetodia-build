@@ -345,6 +345,8 @@
                             <RegistryValue Root="HKLM" Key="Software\Classes\Applications\FengBroMusic.exe\SupportedTypes" Name=".aifc" Value="" Type="string" />
                             <RegistryValue Root="HKLM" Key="Software\Classes\Applications\FengBroMusic.exe\SupportedTypes" Name=".mka" Value="" Type="string" />
                             <RegistryValue Root="HKLM" Key="Software\Classes\Applications\FengBroMusic.exe\SupportedTypes" Name=".caf" Value="" Type="string" />
+                            <RegistryValue Root="HKLM" Key="Software\Classes\Applications\FengBroMusic.exe\SupportedTypes" Name=".dsf" Value="" Type="string" />
+                            <RegistryValue Root="HKLM" Key="Software\Classes\Applications\FengBroMusic.exe\SupportedTypes" Name=".dff" Value="" Type="string" />
 
                             <!--
                               ApplicationDescription is required, not
@@ -368,6 +370,8 @@
                             <RegistryValue Root="HKLM" Key="Software\FengBroMusic\Capabilities\FileAssociations" Name=".aifc" Value="FengBroMusic.AssocFile.Audio" Type="string" />
                             <RegistryValue Root="HKLM" Key="Software\FengBroMusic\Capabilities\FileAssociations" Name=".mka" Value="FengBroMusic.AssocFile.Audio" Type="string" />
                             <RegistryValue Root="HKLM" Key="Software\FengBroMusic\Capabilities\FileAssociations" Name=".caf" Value="FengBroMusic.AssocFile.Audio" Type="string" />
+                            <RegistryValue Root="HKLM" Key="Software\FengBroMusic\Capabilities\FileAssociations" Name=".dsf" Value="FengBroMusic.AssocFile.Audio" Type="string" />
+                            <RegistryValue Root="HKLM" Key="Software\FengBroMusic\Capabilities\FileAssociations" Name=".dff" Value="FengBroMusic.AssocFile.Audio" Type="string" />
 
                             <!-- Where Windows looks for the block above. -->
                             <RegistryValue Root="HKLM" Key="Software\RegisteredApplications" Name="FengBroMusic" Value="Software\FengBroMusic\Capabilities" Type="string" />

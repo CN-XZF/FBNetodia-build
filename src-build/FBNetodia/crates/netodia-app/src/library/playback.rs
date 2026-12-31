@@ -156,14 +156,31 @@ pub(crate) async fn switch_to_local(
     use netodia_audio::player::source::buffered::BufferedAudioSource;
     use netodia_audio::player::source::file_decode::FileDecoder;
 
+    enum LocalAudio {
+        Pcm(BufferedAudioSource),
+        Dsd(netodia_audio::player::source::dsd::Source, netodia_audio::player::source::dsd::Wire),
+    }
     let path = std::path::PathBuf::from(&track.file_path);
     let start = resume.map(|saved| Duration::from_millis(saved.position_ms));
+    let dsd = ctx.engine.dsd_wire();
     let source = tokio::task::spawn_blocking(move || {
+        if netodia_audio::player::source::dsd::is_path(&path) {
+            let wire = dsd.ok_or_else(|| {
+                AppError::Player("请在 Native USB 中选择 Native DSD 或 DoP".into())
+            })?;
+            let raw = netodia_audio::player::source::dsd::Source::open(
+                &path,
+                wire,
+                start.unwrap_or_default(),
+            )
+            .map_err(|err| AppError::io("DSD source", err))?;
+            return Ok(LocalAudio::Dsd(raw, wire));
+        }
         let mut decoder = FileDecoder::open(&path)?;
         if let Some(position) = start.filter(|position| !position.is_zero()) {
             decoder.try_seek(position).map_err(|_| AppError::Player("无法定位本地音频".into()))?;
         }
-        BufferedAudioSource::from_positioned(decoder)
+        BufferedAudioSource::from_positioned(decoder).map(LocalAudio::Pcm)
     })
     .await
     .map_err(|_| AppError::Queue("无法准备本地音频".into()))??;
@@ -181,14 +198,19 @@ pub(crate) async fn switch_to_local(
         );
         (volume, state.playback_speed)
     };
-    let started = ctx.engine.play_prepared_source(
-        request,
-        source,
-        volume,
-        speed,
-        start,
-        track.as_ref().into(),
-    );
+    let started = match source {
+        LocalAudio::Pcm(pcm) => ctx.engine.play_prepared_source(
+            request,
+            pcm,
+            volume,
+            speed,
+            start,
+            track.as_ref().into(),
+        ),
+        LocalAudio::Dsd(raw, wire) => {
+            ctx.engine.play_prepared_dsd(request, raw, wire, volume, start.unwrap_or_default())?
+        }
+    };
     if started {
         // The prepared decoder is already on deck. Only publish state here.
         drop(with_state_emit(&ctx.player_state, &ctx.sinks, seat));

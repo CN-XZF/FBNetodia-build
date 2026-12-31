@@ -10,6 +10,7 @@ pub mod aac_trim;
 pub mod audio;
 pub mod buffered;
 pub mod decode;
+pub mod dsd;
 pub mod file_decode;
 pub mod mkv_trim;
 pub mod opus;

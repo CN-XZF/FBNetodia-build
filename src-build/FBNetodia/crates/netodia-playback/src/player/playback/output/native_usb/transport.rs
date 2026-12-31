@@ -157,6 +157,19 @@ impl Device {
         Ok(())
     }
 
+    pub(super) fn verify_streaming_interface(&self, alt: u8) -> Result<()> {
+        // Standard GET_INTERFACE, recipient AS interface 2. Reject a failed
+        // alternate-setting change before letting any DSD byte reach the DAC.
+        let mut io = Transfer::new(self, 0, 9, 0)?;
+        io.data[..8].copy_from_slice(&[0x81, 10, 0, 0, 2, 0, 1, 0]);
+        io.start(true, 9)?;
+        io.complete()?;
+        if io.request.bytes != 1 || io.data[8] != alt {
+            return Err(Error::other("Unexpected UAC2 alternate setting"));
+        }
+        Ok(())
+    }
+
     pub(super) fn control<const N: usize>(
         &self,
         read: bool,

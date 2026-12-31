@@ -223,6 +223,32 @@ pub fn extract_or_filename_row(
     extract(path, artwork_dir, cover_cache, skip_artwork, OnUnreadableTags::FilenameRow)
 }
 
+fn read_audio_properties(
+    path: &Path,
+    scope: TagScope,
+    on_unreadable: OnUnreadableTags,
+) -> Result<(Option<TaggedFile>, AudioProperties), AppError> {
+    Ok(if netodia_audio::player::source::dsd::is_path(path) {
+        let info = netodia_audio::player::source::dsd::probe(path)
+            .map_err(|err| AppError::io("DSD header", err))?;
+        (
+            None,
+            AudioProperties {
+                duration_ms: i64::try_from(info.duration().as_millis()).unwrap_or(i64::MAX),
+                codec: Some(format!("DSD{}", info.hz / 44100)),
+                bitrate: i32::try_from(info.hz * 2 / 1000).ok(),
+                channels: Some(2),
+                sample_rate: i32::try_from(info.hz).ok(),
+                bit_depth: Some(1),
+            },
+        )
+    } else {
+        let tagged = open_tags(path, scope, on_unreadable)?;
+        let audio = AudioProperties::read(path, tagged.as_ref());
+        (tagged, audio)
+    })
+}
+
 fn extract(
     path: &Path,
     artwork_dir: &Path,
@@ -238,8 +264,7 @@ fn extract(
     let (file_size, date_modified) = file_stat(path);
     let file_hash = compute_file_hash(path)?;
     let scope = if skip_artwork { TagScope::NoArtwork } else { TagScope::Full };
-    let tagged_file = open_tags(path, scope, on_unreadable)?;
-    let audio = AudioProperties::read(path, tagged_file.as_ref());
+    let (tagged_file, audio) = read_audio_properties(path, scope, on_unreadable)?;
 
     // Try to read tags - check all tag types and pick the first one with data
     let tag =

@@ -75,6 +75,22 @@ struct Resync {
 }
 
 impl MixerPull {
+    #[cfg(target_os = "windows")]
+    pub(super) fn raw_dsd(&mut self, out: &mut [u8], width: usize) -> std::io::Result<()> {
+        out.fill(0x69);
+        if self.held > 0 {
+            for voice in &mut self.voices {
+                voice.service();
+            }
+            self.held = self.held.saturating_sub(out.len() / width);
+            return Ok(());
+        }
+        let mut busy = false;
+        for voice in &mut self.voices {
+            busy |= voice.raw_dsd(out, width, busy)?;
+        }
+        Ok(())
+    }
     /// Write one block of interleaved device frames.
     ///
     /// A partial trailing frame is zeroed but never written into: half a frame would shear the

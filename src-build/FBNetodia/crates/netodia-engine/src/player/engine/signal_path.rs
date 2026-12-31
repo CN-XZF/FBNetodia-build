@@ -120,7 +120,9 @@ fn grade(inputs: &SignalInputs) -> Stages {
     // With the device's own control carrying the level, only the silence at zero reaches the
     // samples, and the voices apply that themselves. Where the system left that control grades
     // nothing either way: the samples arrive untouched, and `device_level` only names it.
-    let attenuated = if inputs.negotiated.hardware_volume {
+    let attenuated = if inputs.negotiated.hardware_volume
+        || matches!(inputs.negotiated.format, OutputFormat::UsbDsd(_))
+    {
         transport.volume == 0
     } else {
         transport.volume != MAX_VOLUME
