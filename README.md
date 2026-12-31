@@ -2,21 +2,21 @@
 
 **面向 Windows x64 的原生桌面音乐播放器**，由 Feng Bro 基于 [FBNetodia](https://github.com/CN-XZF/FBNetodia-build) 与 [Netodia](https://github.com/HELPMEEADICE/Netodia) 改版。使用 Rust 和 Slint 构建，提供网易云音乐、本地曲库、歌词、播放队列与音质管理。
 
-Feng Bro Music 采用沉浸式播放界面，支持按平台查看歌单和独立导入旧版资料。QQ 音乐、酷狗音乐、Spotify 和汽水音乐目前提供官方入口，具体登录、播放和同步能力以[平台能力记录](docs/feng-bro-music/platforms.md)为准。
+**[下载 Windows x64 便携版](https://github.com/CN-XZF/FBNetodia-build/releases/download/v0.1.11-fb3/FengBroMusic-Windows-x64.zip)** · [v0.1.11-fb3 完整特性与校验值](docs/feng-bro-music/v0.1.11-fb3.md) · [平台能力](docs/feng-bro-music/platforms.md) · [源码与构建](#源码和构建)
 
-[下载与使用](#windows-使用) · [平台能力](docs/feng-bro-music/platforms.md) · [Windows 验收](docs/feng-bro-music/windows-validation.md) · [源码与构建](#源码和构建)
+**普通听歌不需要 UsbDk。** Windows 共享、WASAPI 独占、ASIO 和 DAC 硬件直通都能独立使用。ASIO 需要设备对应的 64 位 ASIO 驱动。仅 SPACE PRO AT 实验性 Native USB 模式及其 Native DSD、DoP 路径需要 UsbDk。
 
-## 旗舰版源码预览
+## 桌面与播放体验
 
 首页展示本地最近播放和常用歌单。进入「设置 → 播放」选择启动页和自动续播，默认恢复位置后暂停。直接打开文件优先。
 
 搜索「全部」显示可聚合的本地结果。切换到网易云音乐可沿用关键词单独搜索。点击搜索曲目临时点播，结束后接回原队列。选择「播放本组」使用当前来源已加载的结果，最多 300 首。播放页可切换轻量模式，在歌词和接下来播放之间切换。
 
-本分支处于源码验收阶段。Windows 运行结果、截图及性能数据见[联调复测表](docs/feng-bro-music/flagship/integration-07.md)。
+Windows x64 已通过[构建、测试与便携包检查](https://github.com/CN-XZF/FBNetodia-build/actions/runs/52937711996)。历史验收范围见[联调复测表](docs/feng-bro-music/flagship/integration-07.md)。
 
 ## Native USB 直连实验版（Windows x64）
 
-在「设置 → 播放 → 输出模式」选择 **Native USB**。仅针对实机读取的 TANCHJIM SPACE PRO AT 高速 USB 配置（3302:4307），一次只连接一台。每次启动均需确认，切换会停止当前播放。未完成实机出声、热插拔、长时间稳定性及 USB 总线抓包比对，暂不承诺端到端 Bit-perfect。
+在「设置 → 播放 → 输出模式」选择 **Native USB**。仅针对实机读取的 TANCHJIM SPACE PRO AT 高速 USB 配置（3302:4307），一次只连接一台。每次启动均需确认，切换会停止当前播放。实机确认 24 位 96 kHz 和 192 kHz 的 PCM 建流与切换，未回退。热插拔、长时间稳定性及 USB 总线逐样本比对仍待验证。
 
 - 需要另行安装 [UsbDk x64](https://github.com/daynix/UsbDk/releases) 内核驱动和运行库，默认路径为 C:\Program Files\UsbDk Runtime Library\UsbDkHelper.dll。播放器不安装或打包驱动。缺少运行库时保持原模式。检测到 DLL 也不保证驱动能加载或设备能被接管。
 - **请先摘下耳机并调低耳放音量。** USB 重定向会接管整台设备，其 Windows 音频与按键可能暂时不可用。起播时要求左右声道硬件增益均不高于 −40 dB，原本更低的保持原值，无法读回确认即拒绝播放。保留软件音量和静音，不自动调满。停止或退出时释放设备，切回常规输出后请重新检查音量。
@@ -40,7 +40,7 @@ Feng Bro Music 采用沉浸式播放界面，支持按平台查看歌单和独�
 
 在 Windows 的「设置 → 播放 → 输出模式」选择 **DAC 硬件直通**。先调低耳放音量，确认后播放会停止，请重新选曲。首次只连接一台 TANCHJIM SPACE PRO AT 时自动选择它，多台时手动指定。播放器记住 Windows 端点 ID，设备离线时不会换用扬声器。Windows 端点名称需要包含完整型号。
 
-- 播放器将 FLAC 等无损文件解码为 PCM，使用事件驱动的 WASAPI 独占输出。SPACE PRO AT 负责数字到模拟转换。支持双声道、最高 24 位的无损整数 PCM。设备可使用更宽的容器保存相同有效位。当前不支持原生 DSD、DoP、浮点源和有损源。这些曲目可切回普通输出播放。
+- 播放器将 FLAC 等无损文件解码为 PCM，使用事件驱动的 WASAPI 独占输出。SPACE PRO AT 负责数字到模拟转换。支持双声道、最高 24 位的无损整数 PCM。设备可使用更宽的容器保存相同有效位。此 WASAPI 模式不支持原生 DSD、DoP、浮点源和有损源。这些曲目可切回普通输出播放。
 - 保留原采样率，旁路 EQ、ReplayGain、变速和淡化。端点被占用、格式不匹配、断开连接时停止，不自动改用共享模式或上一个输出。
 - 优先请求硬件音量。设备不提供硬件控制时保留软件衰减，保护听力。检查「信号路径」的实际音量、格式、采样率和 Bit-perfect 标识。只有在先调低外部音量后再考虑将软件音量调到 100%。状态只反映播放器到驱动的链路。
 - 首页显示当前曲目、封面和播放详情入口。桌面共用新的列表、侧栏、搜索框、菜单和播放栏样式。新安装默认使用跟随系统的 macOS 主题和粉色强调色。已有配置保留原主题，可在界面设置中切换。
@@ -61,11 +61,11 @@ Feng Bro Music 采用沉浸式播放界面，支持按平台查看歌单和独�
 
 ## 歌单和平台入口
 
-资料库区分本地与网易云音乐歌单。网易云歌单的曲目只读。符合条件的歌单可请求收藏或取消收藏，真实账号回读仍待验证。本地歌单目前仅接受本机曲目。Windows 测试分支从侧边栏「QQ音乐」进入[官网扫码和原生只读歌单页](docs/feng-bro-music/providers/qqmusic.md)，尚待真实账号验证。酷狗音乐、Spotify 和汽水音乐仍只打开官网。详见[平台能力和验证记录](docs/feng-bro-music/platforms.md)。
+资料库区分本地与网易云音乐歌单。网易云歌单的曲目只读。符合条件的歌单可请求收藏或取消收藏，真实账号回读仍待验证。本地歌单目前仅接受本机曲目。Windows 版可从侧边栏「QQ音乐」进入[官网扫码和原生只读歌单页](docs/feng-bro-music/providers/qqmusic.md)，尚待真实账号验证。酷狗音乐、Spotify 和汽水音乐仍只打开官网。详见[平台能力和验证记录](docs/feng-bro-music/platforms.md)。
 
 ## Windows 使用
 
-在本仓库的 [Actions](../../actions/workflows/windows-x64.yml) 中打开成功的运行，在 Artifacts 下载 **FengBroMusic-Windows-x64**。完整解压后运行 `FengBroMusic.exe`。在播放器中登录自己的网易云音乐账号，在音质菜单选择档位，在设置的播放和输出页面检查实际规格。
+从 [最新发行版](https://github.com/CN-XZF/FBNetodia-build/releases/latest) 下载 **FengBroMusic-Windows-x64.zip**。完整解压后运行 `FengBroMusic.exe`。在播放器中登录自己的网易云音乐账号，在音质菜单选择档位，在设置的播放和输出页面检查实际规格。
 
 首次启动会检查同一环境的旧版 FBNetodia 或 Netodia 曲库。你可以全新开始，也可以导入本地音乐记录、歌单和部分设置。音乐文件留在原处。新版使用独立的网易云音乐会话，需要重新登录。如果导入时有曲目找不到文件，可以尝试重新定位音乐文件夹。
 
