@@ -132,9 +132,9 @@ impl BlockEncoder {
     }
 }
 
-/// Replace `out` with `samples` in `format`, keeping its capacity. Reached only through
-/// [`BlockEncoder`], so nothing encodes a block the dither hasn't seen.
-fn encode(samples: &[Sample], format: DeviceFormat, out: &mut Vec<u8>) {
+/// Replace `out` with `samples` in `format`, keeping its capacity. Normally reached through
+/// [`BlockEncoder`]. Native USB uses this directly for integer PCM without dither.
+pub(super) fn encode(samples: &[Sample], format: DeviceFormat, out: &mut Vec<u8>) {
     out.clear();
     out.reserve(samples.len() * format.bytes_per_sample());
     let Some(bits) = format.integer_bits() else {

@@ -52,6 +52,7 @@ pub enum OutputFormat {
     Exclusive(DeviceFormat),
     /// Precision is assessed at the driver boundary.
     Asio(AsioFormat),
+    NativeUsb(DeviceFormat),
 }
 
 impl OutputFormat {
@@ -60,7 +61,7 @@ impl OutputFormat {
         match self {
             Self::Shared(_) => false,
             Self::Asio(format) => format.carries(source),
-            Self::Exclusive(format) => format.carries(source),
+            Self::Exclusive(format) | Self::NativeUsb(format) => format.carries(source),
         }
     }
 }
@@ -70,6 +71,7 @@ impl fmt::Display for OutputFormat {
         match self {
             Self::Shared(format) => format.fmt(f),
             Self::Exclusive(format) => format.fmt(f),
+            Self::NativeUsb(format) => write!(f, "USB UAC2 {format}"),
             Self::Asio(format) => write!(f, "ASIO {format}"),
         }
     }

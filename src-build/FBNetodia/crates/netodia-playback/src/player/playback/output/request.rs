@@ -14,6 +14,7 @@ pub enum OutputMode {
     Asio,
     /// Pinned, fail-closed WASAPI playback for a SPACE PRO AT.
     Dac,
+    NativeUsb,
 }
 
 /// What an open asks the device for.
@@ -27,6 +28,11 @@ pub enum OutputRequest {
         device: Option<String>,
     },
     Exclusive(ExclusiveRequest),
+    #[cfg(target_os = "windows")]
+    NativeUsb {
+        shape: Shape,
+        format: SourceFormat,
+    },
     /// The registered driver name, never a system endpoint ID.
     #[cfg(target_os = "windows")]
     Asio {
@@ -130,6 +136,10 @@ pub struct OutputDevice {
 
 impl OutputRequest {
     pub(super) fn direct(&self) -> bool {
+        #[cfg(target_os = "windows")]
+        if matches!(self, Self::NativeUsb { .. }) {
+            return true;
+        }
         matches!(self, Self::Exclusive(request) if request.dac_direct)
     }
 }

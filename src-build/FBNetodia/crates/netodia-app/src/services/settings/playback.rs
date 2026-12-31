@@ -183,7 +183,12 @@ impl OutputFlags {
     pub fn output_choice(&self) -> OutputChoice {
         let period = Duration::from_millis(u64::from(self.output_period_ms));
         OutputChoice {
-            mode: self.output_mode,
+            // Redirecting the composite USB device requires a new confirmation each session.
+            mode: if self.output_mode == OutputMode::NativeUsb {
+                OutputMode::Dac
+            } else {
+                self.output_mode
+            },
             device: self.output_device.clone(),
             tuning: ExclusiveTuning::new(period, Drive::from_polling(self.output_polling)),
             hardware_volume: self.output_hardware_volume,
@@ -215,6 +220,7 @@ enum OutputModeKey {
     Exclusive,
     Asio,
     Dac,
+    NativeUsb,
 }
 
 /// [`RateFallback`] as persisted, mirrored for the same reasons as [`OutputModeKey`].

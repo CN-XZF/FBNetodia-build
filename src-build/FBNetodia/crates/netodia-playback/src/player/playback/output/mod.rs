@@ -37,6 +37,7 @@ cfg_select! {
     }
     target_os = "windows" => {
         mod asio;
+        mod native_usb;
         mod endpoint_volume;
         mod hardware_volume;
         mod mmcss;
@@ -59,6 +60,18 @@ use std::time::Duration;
 use netodia_audio::player::source::audio::{SampleRate, Shape};
 use netodia_core::error::{self, AppError};
 use netodia_core::utils::toast::{self, ToastKind};
+
+/// Checking installation must never claim a USB device or load a driver.
+pub fn native_usb_installed() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        native_usb::installed()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
+}
 
 pub use self::negotiated::{AsioFormat, DeviceLevel, Negotiated, OutputFormat};
 pub use self::request::{
@@ -198,6 +211,8 @@ enum Stream {
     Exclusive(ExclusiveStream),
     #[cfg(target_os = "windows")]
     Asio(asio::Session),
+    #[cfg(target_os = "windows")]
+    NativeUsb(native_usb::Session),
 }
 
 impl Stream {
@@ -214,6 +229,8 @@ impl Stream {
             Self::Shared(stream) => stream.negotiated(),
             #[cfg(target_os = "windows")]
             Self::Asio(stream) => stream.negotiated.clone(),
+            #[cfg(target_os = "windows")]
+            Self::NativeUsb(stream) => stream.negotiated.clone(),
             Self::Exclusive(stream) => stream.negotiated(),
         }
     }
@@ -405,6 +422,11 @@ impl AudioOutput {
                 self.reported = None;
                 let (stream, named) = self.open_shared(*rate, device.as_deref())?;
                 (Stream::Shared(stream), named)
+            }
+            #[cfg(target_os = "windows")]
+            OutputRequest::NativeUsb { shape, format } => {
+                self.reported = None;
+                (Stream::NativeUsb(native_usb::open(*shape, *format, &self.feed)?), Named::Present)
             }
             #[cfg(target_os = "windows")]
             OutputRequest::Asio { driver, rate } => {

@@ -72,7 +72,8 @@ export component OutputSection inherits Rectangle {
     }
 
     property <string> mode-label: @tr("Output Mode");
-    property <string> mode-desc: Settings.dac-chosen ? @tr("SPACE PRO AT · WASAPI exclusive, original rate and precision. Stereo lossless PCM up to 24 bits. EQ, ReplayGain, speed changes and fades are bypassed. If the format or device is unavailable, playback stops.")
+    property <string> mode-desc: Settings.native-usb-chosen ? @tr("Experimental UAC2 for SPACE PRO AT. Stereo lossless PCM16/24 at source rate. No DSP or fallback. Session only.")
+        : Settings.dac-chosen ? @tr("SPACE PRO AT · WASAPI exclusive, original rate and precision. Stereo lossless PCM up to 24 bits. EQ, ReplayGain, speed changes and fades are bypassed. If the format or device is unavailable, playback stops.")
         : Settings.asio-chosen
         ? @tr("ASIO follows each track’s sample rate. Unsupported rates are resampled to the driver clock. If the driver is unavailable, the system default is used.")
         : @tr("Exclusive gives Feng Bro Music the audio device alone: other apps can't play through it while Feng Bro Music plays, and the system mixer can't change the sound");
@@ -108,7 +109,7 @@ export component OutputSection inherits Rectangle {
     property <string> signal-desc: @tr("What reaches the audio device, and what changes it on the way. Bit-perfect means nothing does");
 
     property <bool> show-mode: Settings.exclusive-supported && row-visible(mode-label, mode-desc);
-    property <bool> show-device: (Settings.exclusive-chosen || Settings.shared-device-supported)
+    property <bool> show-device: !Settings.native-usb-chosen && (Settings.exclusive-chosen || Settings.shared-device-supported)
         && row-visible(device-label, device-desc);
     property <bool> show-rate-fallback: !Settings.dac-chosen && Settings.exclusive-chosen && Settings.rate-fallback-supported
         && row-visible(rate-fallback-label, rate-fallback-desc);
@@ -117,9 +118,9 @@ export component OutputSection inherits Rectangle {
         && row-visible(polling-label, polling-desc);
     property <bool> show-hardware-volume: !Settings.dac-chosen && Settings.exclusive-chosen && Settings.hardware-volume-supported
         && row-visible(hardware-volume-label, hardware-volume-desc);
-    property <bool> show-release: (Settings.exclusive-chosen || Settings.asio-chosen) && row-visible(release-label, release-desc);
+    property <bool> show-release: (Settings.native-usb-chosen || Settings.exclusive-chosen || Settings.asio-chosen) && row-visible(release-label, release-desc);
     // Exclusive output always follows the file's rate, so the toggle has nothing to add there.
-    property <bool> show-follow-rate: Settings.follow-rate-supported && !Settings.exclusive-chosen
+    property <bool> show-follow-rate: !Settings.native-usb-chosen && Settings.follow-rate-supported && !Settings.exclusive-chosen
         && row-visible(follow-rate-label, follow-rate-desc);
     // The hold falls only where the output changes rate.
     property <bool> show-resync: Settings.rate-follows && row-visible(resync-label, resync-desc);
@@ -142,7 +143,7 @@ export component OutputSection inherits Rectangle {
     // the setting that would stop it, a volume on the device's own control only while muted (the
     // reset never raises the device, only unmutes it), and shared output only where exclusive is
     // there to switch to.
-    property <bool> can-reset: SignalPathUi.playing
+    property <bool> can-reset: !Settings.native-usb-chosen && SignalPathUi.playing
         && (!Settings.asio-chosen || SignalPathUi.asio-ready)
         && (SignalPathUi.dsp-grade > 0
         || (Settings.asio-chosen && Settings.crossfade-enabled)
@@ -155,7 +156,7 @@ export component OutputSection inherits Rectangle {
 
     // The reset leaves shared output by taking the device, which also takes the system volume out
     // of the path, so the switch is asked for rather than made.
-    property <bool> switches-to-exclusive: Settings.exclusive-supported && !Settings.exclusive-chosen && !Settings.asio-chosen;
+    property <bool> switches-to-exclusive: !Settings.native-usb-chosen && Settings.exclusive-supported && !Settings.exclusive-chosen && !Settings.asio-chosen;
 
     // Indexed by `SignalPathUi.fallback-reason`; the order is Rust's, see that property.
     property <string> fallback-text: SignalPathUi.fallback-reason == 0 ? @tr("the device is in use by another app")
@@ -189,12 +190,24 @@ export component OutputSection inherits Rectangle {
             description: root.mode-desc;
             ChipGroup {
                 options: Settings.asio-supported
-                    ? [@tr("Shared"), @tr("Exclusive"), "ASIO", @tr("DAC Direct")]
+                    ? [@tr("Shared"), @tr("Exclusive"), "ASIO", @tr("DAC Direct"), "Native USB"]
                     : [@tr("Shared"), @tr("Exclusive")];
                 selected-index <=> Settings.output-mode-idx;
                 manual: true;
                 selected(i) => {
                     if i == Settings.output-mode-idx { return; }
+                    if i == 4 {
+                        Dialog.kind = DialogKind.native-usb;
+                        Dialog.title = "Native USB · SPACE PRO AT";
+                        Dialog.message = Settings.native-usb-installed
+                            ? @tr("Lower headphone volume first. UsbDk takes the whole SPACE PRO AT during playback. Windows sound, microphone and buttons on this device may be unavailable. Startup hardware gain is limited to -40 dB or lower. Stop playback and switch for this session?")
+                            : @tr("UsbDk x64 runtime not detected in Program Files. Native USB requires a separate driver. No driver was installed and current output is unchanged. Restart after installation.");
+                        Dialog.confirm-label = Settings.native-usb-installed ? @tr("Switch") : @tr("Close");
+                        Dialog.cancel-label = Settings.native-usb-installed ? @tr("Cancel") : "";
+                        Dialog.destructive = false;
+                        Dialog.open = true;
+                        return;
+                    }
                     if i == 3 {
                         Dialog.kind = DialogKind.dac-direct;
                         Dialog.title = @tr("DAC Direct");
@@ -433,7 +446,7 @@ export component OutputSection inherits Rectangle {
             StageRow {
                 grade: SignalPathUi.rate-grade;
                 label: @tr("Sample Rate");
-                value: (SignalPathUi.asio || Settings.dac-chosen) && SignalPathUi.rate-grade == 0
+                value: (SignalPathUi.native-usb || SignalPathUi.asio || Settings.dac-chosen) && SignalPathUi.rate-grade == 0
                     ? SignalPathUi.source-rate + " → " + SignalPathUi.device-rate
                     : SignalPathUi.rate-grade == 0 ? SignalPathUi.source-rate
                     : @tr("{} resampled to {}", SignalPathUi.source-rate, SignalPathUi.device-rate);
@@ -447,7 +460,8 @@ export component OutputSection inherits Rectangle {
             StageRow {
                 grade: SignalPathUi.output-grade;
                 label: @tr("Device");
-                value: SignalPathUi.asio ? root.device-text + " · " + SignalPathUi.device-period
+                value: SignalPathUi.native-usb ? root.device-text + " · UAC2 · 0x07 / 0x83"
+                    : SignalPathUi.asio ? root.device-text + " · " + SignalPathUi.device-period
                     : Settings.asio-chosen ? "ASIO → WASAPI · " + @tr("{}, shared: the system mixer may still convert it", root.device-text)
                     : SignalPathUi.fallback-reason >= 0 && SignalPathUi.refused-by != "" ? @tr("{} refused exclusive output because {}. Playing shared on {}", SignalPathUi.refused-by, root.fallback-text, root.device-text)
                     : SignalPathUi.fallback-reason >= 0 ? @tr("{}, shared: exclusive output was refused because {}", root.device-text, root.fallback-text)

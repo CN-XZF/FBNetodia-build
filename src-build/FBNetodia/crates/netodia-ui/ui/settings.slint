@@ -122,6 +122,8 @@ export global Settings {
     // pick off the UI thread, since claiming a card blocks. The rows are hidden where the platform
     // has no exclusive backend.
     in property <bool> exclusive-supported;
+    in property <bool> native-usb-installed;
+    out property <bool> native-usb-chosen: root.asio-supported && root.output-mode-idx == 4;
     in property <bool> asio-supported;
     out property <bool> asio-chosen: root.asio-supported && root.output-mode-idx == 2;
     in property <bool> shared-device-supported;
@@ -136,7 +138,7 @@ export global Settings {
     out property <bool> exclusive-chosen: root.exclusive-supported && (root.output-mode-idx == 1 || root.dac-chosen);
     // The engine's own answer: exclusive output always follows the file's rate, and the toggle
     // counts only where it can do anything.
-    out property <bool> rate-follows: root.exclusive-chosen || root.asio-chosen
+    out property <bool> rate-follows: root.exclusive-chosen || root.asio-chosen || root.native-usb-chosen
         || (root.follow-rate-supported && root.output-follow-rate);
     callback output-mode-changed(int);
     // The confirmed Make Bit-Perfect from shared output: a pick of exclusive and the reset, in that

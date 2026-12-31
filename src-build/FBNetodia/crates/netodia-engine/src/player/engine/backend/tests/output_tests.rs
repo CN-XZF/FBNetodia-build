@@ -167,5 +167,22 @@ async fn dac_direct_pins_the_endpoint_and_disables_processing()
                 && r.tuning.drive == super::output::Drive::Events
                 && r.rate_fallback == super::RateFallback::Shared));
     }
+    engine.set_output_choice(OutputChoice {
+        mode: super::OutputMode::NativeUsb,
+        ..OutputChoice::default()
+    });
+    assert!(engine.dac_direct() && engine.native_usb());
+    engine.set_crossfade_enabled(true);
+    assert!(!engine.crossfade_settings().enabled);
+    assert!(!engine.supports_native_source(hi_res, SourceFormat { lossy: true, ..format }, None));
+    assert!(!engine.supports_native_source(hi_res, SourceFormat { bits: 32, ..format }, None));
+    for hz in [44_100, 48_000, 96_000, 192_000] {
+        let shape = Shape { rate: NonZero::new(hz).unwrap_or(NonZero::<u32>::MIN), ..hi_res };
+        assert!(engine.supports_native_source(shape, format, None));
+        assert_eq!(
+            engine.wanted_request(shape, format),
+            OutputRequest::NativeUsb { shape, format }
+        );
+    }
     Ok(())
 }

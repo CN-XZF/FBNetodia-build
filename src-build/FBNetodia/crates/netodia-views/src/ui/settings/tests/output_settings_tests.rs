@@ -258,7 +258,8 @@ fn only_the_exclusive_chip_claims_the_card() {
         (-1, OutputMode::Shared),
         (2, if cfg!(target_os = "windows") { OutputMode::Asio } else { OutputMode::Shared }),
         (3, if cfg!(target_os = "windows") { OutputMode::Dac } else { OutputMode::Shared }),
-        (4, OutputMode::Shared),
+        (4, if cfg!(target_os = "windows") { OutputMode::NativeUsb } else { OutputMode::Shared }),
+        (5, OutputMode::Shared),
     ];
     for (idx, expected) in rows {
         assert_eq!(mode_from_index(idx), expected, "index {idx}");
@@ -270,10 +271,11 @@ fn only_the_exclusive_chip_claims_the_card() {
 #[test]
 fn each_mode_chip_names_the_mode_at_its_index() {
     let src = strip_line_comments(OUTPUT_SECTION);
-    let windows = r#"[@tr("Shared"), @tr("Exclusive"), "ASIO", @tr("DAC Direct")]"#;
+    let windows = r#"[@tr("Shared"), @tr("Exclusive"), "ASIO", @tr("DAC Direct"), "Native USB"]"#;
     assert!(src.contains(windows));
     assert_eq!(mode_index(OutputMode::Asio), 2);
     assert_eq!(mode_index(OutputMode::Dac), 3);
+    assert_eq!(mode_index(OutputMode::NativeUsb), 4);
     let chips = chip_options(&src, "Settings.output-mode-idx");
     for (mode, label) in
         [(OutputMode::Shared, "\"Shared\""), (OutputMode::Exclusive, "\"Exclusive\"")]
@@ -324,4 +326,15 @@ fn dac_direct_never_substitutes_another_endpoint_after_unplug() {
     let missing = picked.take_listing(cards(&["A"]), None, 2);
     assert!(missing.is_some_and(|listing| listing.selected == -1 && listing.missing));
     assert_eq!(picked.choice.device, Some(card("B").id));
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn native_usb_drops_os_endpoint_and_rejects_pending_listing() {
+    let mut picked = picked(Some("old"));
+    picked.listing_asked = 1;
+    picked.pick_mode(4);
+    assert_eq!(picked.choice.device, None);
+    assert!(picked.take_listing(cards(&["old"]), Some(system_default()), 1).is_none());
+    assert_eq!(picked.choice.mode, OutputMode::NativeUsb);
 }

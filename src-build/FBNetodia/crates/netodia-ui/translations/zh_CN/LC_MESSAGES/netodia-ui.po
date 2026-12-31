@@ -3204,3 +3204,19 @@ msgstr "请先调低耳放音量。停止播放并切换到 SPACE PRO AT？优�
 #: ui/views/settings/output-section.slint
 msgid "Lower the headphone volume first. Unmute and set software volume to 100% for DAC playback?"
 msgstr "请先调低耳放音量。确认取消静音并将软件音量调至 100%？"
+
+#: ui/views/settings/output-section.slint
+msgid "Experimental UAC2 for SPACE PRO AT. Stereo lossless PCM16/24 at source rate. No DSP or fallback. Session only."
+msgstr "SPACE PRO AT 实验性 UAC2 直连，仅限双声道 16/24 位无损 PCM，跟随原采样率。旁路 DSP，失败即停，仅本次运行有效。"
+
+#: ui/views/settings/output-section.slint
+msgid "Lower headphone volume first. UsbDk takes the whole SPACE PRO AT during playback. Windows sound, microphone and buttons on this device may be unavailable. Startup hardware gain is limited to -40 dB or lower. Stop playback and switch for this session?"
+msgstr "请先调低耳机音量。播放时 UsbDk 将接管整台 SPACE PRO AT，Windows 可能暂时无法使用它播放、录音或响应按键。起播时硬件增益限制为 −40 dB 或更低。停止当前播放并在本次运行中切换吗？"
+
+#: ui/views/settings/output-section.slint
+msgid "UsbDk x64 runtime not detected in Program Files. Native USB requires a separate driver. No driver was installed and current output is unchanged. Restart after installation."
+msgstr "未在 Program Files 检测到 UsbDk x64 运行库。Native USB 需要单独安装驱动。应用未安装驱动，也未更改当前输出。安装后请重启应用。"
+
+#: ui/globals/signal-path.slint
+msgid "Unchanged PCM submitted to USB. Processing inside the DAC cannot be verified."
+msgstr "提交给 USB 的 PCM 样本未改变。无法验证 DAC 内部处理。"

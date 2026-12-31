@@ -55,6 +55,7 @@ pub fn install(ui: &AppWindow, state: &AppState) {
     let g = ui.global::<Settings>();
     g.set_follow_rate_supported(library::playback::FOLLOW_RATE_SUPPORTED);
     g.set_asio_supported(cfg!(target_os = "windows"));
+    g.set_native_usb_installed(output::native_usb_installed());
     g.set_exclusive_supported(library::playback::EXCLUSIVE_SUPPORTED);
     g.set_polling_supported(library::playback::POLLING_SUPPORTED);
     g.set_hardware_volume_supported(library::playback::HARDWARE_VOLUME_SUPPORTED);
@@ -189,10 +190,15 @@ fn apply(state: &AppState, shadow: &Shadow) {
     let shadow = Arc::clone(shadow);
     state.persist_blocking("persist output choice", move |paths| {
         let choice = shadow.lock().choice.clone();
-        if ctx.engine.dac_direct() || choice.mode == OutputMode::Dac {
+        if ctx.engine.dac_direct() || matches!(choice.mode, OutputMode::Dac | OutputMode::NativeUsb)
+        {
             library::playback::player_stop(&ctx)?;
         }
         library::playback::player_set_output_choice(&ctx, choice.clone());
+        // USB redirection requires explicit consent on every launch.
+        if choice.mode == OutputMode::NativeUsb {
+            return Ok(());
+        }
         let change = cloud.reselect_surround();
         runtime.spawn(async move {
             if let Err(error) = change.await {
@@ -211,7 +217,9 @@ fn refresh_picker(ui: &AppWindow) {
     g.set_output_device_idx(-1);
     g.set_output_device_missing(false);
     g.set_output_device_names(ModelRc::default());
-    g.invoke_list_output_devices();
+    if !g.get_native_usb_chosen() {
+        g.invoke_list_output_devices();
+    }
 }
 
 /// Ask the cards for themselves off the UI thread, then fill the picker, and return the revision
@@ -219,7 +227,7 @@ fn refresh_picker(ui: &AppWindow) {
 fn list_devices(weak: Weak<AppWindow>, state: &AppState, shadow: &Shadow) -> i32 {
     // The picker's timer keeps firing behind a window hidden to the tray, where nobody reads it.
     // The listing it already shows is the answer, so a waiting dropdown opens at once.
-    if !tray_bridge::is_window_visible() {
+    if !tray_bridge::is_window_visible() || shadow.lock().choice.mode == OutputMode::NativeUsb {
         return shadow.lock().listing_applied;
     }
     let (revision, asio) = {
@@ -306,7 +314,10 @@ impl Picked {
         if (self.choice.mode == OutputMode::Asio) != (mode == OutputMode::Asio) {
             self.choice.device = None;
         }
-        if mode == OutputMode::Dac && self.choice.mode != mode {
+        if self.choice.mode != mode
+            && (matches!(mode, OutputMode::Dac | OutputMode::NativeUsb)
+                || self.choice.mode == OutputMode::NativeUsb)
+        {
             self.choice.device = None;
         }
         self.choice.mode = mode;
@@ -380,7 +391,13 @@ impl Picked {
                 .map(|i| i + self.lead_rows()),
             // No saved card means the system default's row where there is one, or else the first
             // card listed, which is what the claim takes.
-            None if matches!(self.choice.mode, OutputMode::Asio | OutputMode::Dac) => None,
+            None if matches!(
+                self.choice.mode,
+                OutputMode::Asio | OutputMode::Dac | OutputMode::NativeUsb
+            ) =>
+            {
+                None
+            }
             None => (self.lead_rows() > 0 || !self.devices.is_empty()).then_some(0),
         };
         Some(Listing {
@@ -398,6 +415,7 @@ fn mode_index(mode: OutputMode) -> i32 {
         OutputMode::Exclusive => 1,
         OutputMode::Asio => 2,
         OutputMode::Dac => 3,
+        OutputMode::NativeUsb => 4,
     }
 }
 
@@ -406,6 +424,7 @@ fn mode_from_index(idx: i32) -> OutputMode {
         1 => OutputMode::Exclusive,
         2 if cfg!(target_os = "windows") => OutputMode::Asio,
         3 if cfg!(target_os = "windows") => OutputMode::Dac,
+        4 if cfg!(target_os = "windows") => OutputMode::NativeUsb,
         _ => OutputMode::Shared,
     }
 }

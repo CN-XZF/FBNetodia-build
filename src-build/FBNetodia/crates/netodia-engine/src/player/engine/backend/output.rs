@@ -297,7 +297,8 @@ impl PlaybackEngine {
     pub fn set_output_choice(&self, choice: OutputChoice) {
         let exclusive = choice.mode != OutputMode::Shared;
         let decks = self.lock_decks();
-        let direct_transition = (self.dac_direct() || choice.mode == OutputMode::Dac)
+        let direct_transition = (self.dac_direct()
+            || matches!(choice.mode, OutputMode::Dac | OutputMode::NativeUsb))
             && *self.output.choice.lock() != choice;
         if direct_transition {
             self.clear_decks(&decks);
@@ -349,11 +350,13 @@ impl PlaybackEngine {
                 },
             }),
             #[cfg(target_os = "windows")]
+            OutputMode::NativeUsb => OutputRequest::NativeUsb { shape, format },
+            #[cfg(target_os = "windows")]
             OutputMode::Asio => {
                 OutputRequest::Asio { driver: choice.device.clone(), rate: shape.rate }
             }
             #[cfg(not(target_os = "windows"))]
-            OutputMode::Asio => OutputRequest::default(),
+            OutputMode::Asio | OutputMode::NativeUsb => OutputRequest::default(),
             OutputMode::Shared => {
                 let rate = self.output.follow_rate.load(Ordering::Relaxed).then_some(shape.rate);
                 choice.shared_request(rate)
@@ -363,7 +366,12 @@ impl PlaybackEngine {
 
     /// Direct playback is pinned to a specific Windows endpoint.
     pub fn dac_direct(&self) -> bool {
-        self.output.choice.lock().mode == OutputMode::Dac
+        matches!(self.output.choice.lock().mode, OutputMode::Dac | OutputMode::NativeUsb)
+    }
+
+    /// Native packets go straight to the UAC2 streaming interface, never to WASAPI.
+    pub fn native_usb(&self) -> bool {
+        self.output.choice.lock().mode == OutputMode::NativeUsb
     }
 
     /// The health task handles the transport stop outside the decks lock.
@@ -393,6 +401,9 @@ impl PlaybackEngine {
         }
         if !format.fits_sample() {
             return false;
+        }
+        if self.native_usb() {
+            return matches!(format.bits, 16 | 24) && (8_000..=768_000).contains(&shape.rate.get());
         }
         if shape.channels.get() > 2 {
             return self.supports_surround_source(shape, format, mask);

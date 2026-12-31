@@ -195,6 +195,11 @@ fn stop_direct(ctx: &crate::state::PlaybackContext) {
     if let Err(error) = crate::library::playback::player_stop(ctx) {
         log::warn!("DAC stop failed: {}", describe(&error));
     }
+    if ctx.engine.native_usb() {
+        toast::notify(ToastKind::PlaybackFailed,
+            "Native USB 已停止，未回退。请检查 UsbDk、单台 SPACE PRO AT、时钟反馈及 16/24 位无损立体声格式。".to_owned());
+        return;
+    }
     toast::notify(ToastKind::PlaybackFailed,
         "SPACE PRO AT · DAC 直通已停止。请检查独占权限、设备连接和原始格式（双声道无损 PCM，最高 24 位）。".to_owned());
 }

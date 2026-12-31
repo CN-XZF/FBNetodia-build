@@ -4269,6 +4269,7 @@ dependencies = [
  "alsa",
  "biquad",
  "cpal",
+ "libloading",
  "log",
  "maolan-asio",
  "netodia-audio",

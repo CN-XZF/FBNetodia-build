@@ -81,6 +81,7 @@ fn paint(ui: &AppWindow, path: Option<&SignalPath>) {
     let inputs = &path.inputs;
     let source = inputs.source.shape;
     let device = &inputs.negotiated;
+    g.set_native_usb(matches!(device.format, OutputFormat::NativeUsb(_)));
     g.set_asio(matches!(device.format, OutputFormat::Asio(_)));
     g.set_exclusive(matches!(device.format, OutputFormat::Exclusive(_)));
     let fallback = device.fallback.as_ref();

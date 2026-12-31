@@ -17,6 +17,7 @@ export global SignalPathUi {
     in property <bool> playing;
     in property <int> verdict;
     in property <bool> exclusive;
+    in property <bool> native-usb;
     in property <bool> asio;
     in property <int> fallback-reason: -1;
     // Who holds the card, where the reason is a reservation and the holder named itself.
@@ -62,6 +63,7 @@ export global SignalPathUi {
         && root.source-grade == 0 && root.output-grade == 0
         && root.rate-grade == 0 && root.channels-grade == 0;
     out property <string> verdict-text: !root.playing ? @tr("Nothing is playing")
+        : root.verdict == 0 && root.native-usb ? @tr("Unchanged PCM submitted to USB. Processing inside the DAC cannot be verified.")
         : root.verdict == 0 && root.asio ? @tr("Bit-perfect to the ASIO driver. Processing inside the driver or DAC cannot be verified.")
         : root.verdict == 0 ? @tr("Bit-perfect: the device receives the decoder's samples untouched")
         : root.verdict == 1 ? @tr("Enhanced: only effects you chose change the sound")
@@ -75,7 +77,7 @@ export global SignalPathUi {
         : @tr("Converted");
 
     // Cloud playback also uses the chip to report the tier selected by the service.
-    out property <bool> chip-shown: root.playing && (Settings.exclusive-chosen || Settings.asio-chosen || Player.vm.cloud_stream_label != "");
+    out property <bool> chip-shown: root.playing && (root.native-usb || Settings.exclusive-chosen || Settings.asio-chosen || Player.vm.cloud_stream_label != "");
 
     callback make-bit-perfect();
 }
