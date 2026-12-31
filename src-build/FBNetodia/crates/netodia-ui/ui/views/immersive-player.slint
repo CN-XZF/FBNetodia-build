@@ -8,6 +8,7 @@ import { NowPlayingCover } from "../components/now-playing/now-playing-cover.sli
 import { NpBackdropStack } from "../components/now-playing/np-backdrop-stack.slint";
 import { LyricsPanel } from "../components/now-playing/lyrics-panel.slint";
 import { UpNextList } from "../components/now-playing/up-next-list.slint";
+import { PlayButton } from "../components/now-playing/play-button.slint";
 import { SeekRow } from "../components/now-playing/seek-row.slint";
 import { VolumePopup } from "../components/now-playing/volume-popup.slint";
 import { OverflowMenu } from "../components/now-playing/overflow-menu.slint";
@@ -35,32 +36,20 @@ export component FullscreenButton inherits Rectangle {
     }
 }
 
-component SkipButton inherits Rectangle {
+component SkipButton inherits IconButton {
     in property <bool> forward;
-    property <bool> available: root.forward ? Player.vm.has_next : Player.vm.has_previous;
-    width: 40px; height: 40px;
-    border-radius: 20px;
-    opacity: root.available ? 1 : 0.36;
-    background: area.has-hover && root.available ? #ffffff20 : transparent;
+    diameter: 40px;
+    hover-bg: #ffffff20;
     accessible-role: button;
-    accessible-label: root.forward ? @tr("Next") : @tr("Previous");
-    accessible-action-default => { root.skip(); }
-    function skip() {
-        if (!root.available) { return; }
-        if (root.forward) { Player.next(); } else { Player.previous(); }
-    }
+    accessible-label: root.tooltip-text;
+    accessible-action-default => { if (root.button-enabled) { root.clicked(); } }
     Path {
         x: 8px; y: 12px; width: 24px; height: 16px;
         viewbox-width: 24; viewbox-height: 16;
-        fill: white;
+        fill: root.button-enabled ? white : #ffffff5c;
         commands: root.forward
             ? "M0 1 Q0 0 1 1 L12 7 V1 Q12 0 13 1 L24 8 L13 15 Q12 16 12 15 V9 L1 15 Q0 16 0 15 Z"
             : "M24 1 Q24 0 23 1 L12 7 V1 Q12 0 11 1 L0 8 L11 15 Q12 16 12 15 V9 L23 15 Q24 16 24 15 Z";
-    }
-    area := TouchArea {
-        enabled: root.available;
-        mouse-cursor: pointer;
-        clicked => { root.skip(); }
     }
 }
 
@@ -129,16 +118,34 @@ export component ImmersivePlayer inherits Rectangle {
         width: root.deck; height: 40px;
         VolumePopup { x: 0; y: 2px; trigger-fg: white; trigger-hover-bg: #ffffff22; }
         if root.deck >= 284px: OverflowMenu { x: 38px; y: 2px; bar-w: root.width; immersive: true; }
-        SkipButton { x: parent.width / 2 - 64px; y: 0; }
-        IconButton {
-            x: parent.width / 2 - 20px; y: 0;
-            diameter: 40px; icon-size: 29px; filled: true;
-            idle-fg: white; hover-bg: #ffffff20; press-shrink: true;
-            icon: Player.vm-is-playing ? "pause" : "play_arrow";
-            button-enabled: Player.vm.has_track;
-            clicked => { Player.play-pause(); }
+        SkipButton {
+            x: parent.width / 2 - 64px; y: 0;
+            button-enabled: Player.vm.has_previous;
+            hold-delay: Player.scan-hold;
+            repeat-interval: Player.scan-interval;
+            tooltip-text: Player.previous-tooltip;
+            clicked => { Player.previous(); }
+            held(step) => { Player.scan-step(-1, step); }
         }
-        SkipButton { x: parent.width / 2 + 24px; y: 0; forward: true; }
+        PlayButton {
+            x: parent.width / 2 - 20px; y: 0;
+            wrapper-d: 40px; icon-size: 29px;
+            icon-color: white; disc-color: transparent;
+            is-playing: Player.vm.is_playing;
+            is-stopped: Player.stopped-at-top;
+            hold-delay: Player.stop-hold;
+            clicked => { Player.play-pause(); }
+            held => { Player.stop(); }
+        }
+        SkipButton {
+            x: parent.width / 2 + 24px; y: 0; forward: true;
+            button-enabled: Player.vm.has_next;
+            hold-delay: Player.scan-hold;
+            repeat-interval: Player.scan-interval;
+            tooltip-text: Player.next-tooltip;
+            clicked => { Player.next(); }
+            held(step) => { Player.scan-step(1, step); }
+        }
         IconButton {
             x: parent.width - 38px; y: 1px;
             diameter: 38px; icon-size: 21px;

@@ -26,7 +26,8 @@ const CONTENT_RECT: &str =
 fn every_frame_question_in_the_shell_reads_frameless() {
     const BINDINGS: [&str; 5] = [
         "no-frame: root.frameless;",
-        "property <bool> rounded-shell: root.frameless && !WindowChrome.is-maximized;",
+        // Fullscreen, like maximize, has no resize edge or rounded corners.
+        "property <bool> rounded-shell: !root.fullscreen-player && root.frameless && !WindowChrome.is-maximized;",
         "background: root.rounded-shell ? Colors.transparent : Theme.mantle;",
         "border-radius: root.rounded-shell ? Theme.window-radius : 0px;",
         "active: root.rounded-shell;",

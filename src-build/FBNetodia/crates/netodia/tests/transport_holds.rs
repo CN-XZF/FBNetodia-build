@@ -50,9 +50,8 @@ const TRANSPORT: [Transport; 3] = [
     },
 ];
 
-/// Vacuity floor per button: the bar and the miniplayer. One would pass a walk that has stopped
-/// seeing either, and a floor rather than an equality walks a third transport on arrival.
-const MIN_MOUNTS: usize = 2;
+/// Each control must appear in the bar, miniplayer and fullscreen player.
+const MIN_MOUNTS: usize = 3;
 
 /// The body of the innermost block open at `at`, braces excluded. Quote-aware for
 /// [`block_body`]'s reason; pair it with [`strip_line_comments`] as that does.
