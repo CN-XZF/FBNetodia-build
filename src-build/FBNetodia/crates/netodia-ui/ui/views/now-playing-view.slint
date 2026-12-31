@@ -1,3 +1,4 @@
+import { FullscreenButton } from "immersive-player.slint";
 import { TooltipSide } from "../components/tooltip.slint";
 import { ScrollView } from "../components/touch-scroll-view.slint";
 import { Theme } from "../theme.slint";
@@ -170,6 +171,10 @@ export component NowPlayingView inherits Rectangle {
                 VerticalLayout {
                     alignment: center;
                     LyricsControls { }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    FullscreenButton { ink: Player.np-on-backdrop; }
                 }
             }
 

@@ -68,6 +68,7 @@ import { BrowseView } from "views/browse-view.slint";
 import { SearchView } from "views/search-view.slint";
 import { QqLibrary } from "views/qq-library.slint";
 import { SettingsView } from "views/settings-view.slint";
+import { ImmersivePlayer } from "views/immersive-player.slint";
 import { NowPlayingView } from "views/now-playing-view.slint";
 import { MiniPlayerView } from "views/mini-player.slint";
 import { QueueSheet } from "views/queue-sheet.slint";
@@ -127,7 +128,7 @@ export component AppWindow inherits Window {
     }
     // The one shape that draws its own window edge: rounded corners, the outline and the resize
     // grabs. Maximized, the corners would clip against the screen edge and resizing is a no-op.
-    property <bool> rounded-shell: root.frameless && !WindowChrome.is-maximized;
+    property <bool> rounded-shell: !root.fullscreen-player && root.frameless && !WindowChrome.is-maximized;
 
     // The rounded shell gets a transparent ARGB surface, so the compositor blends the mantle with
     // the desktop and the alpha=0 corners read as "not our window". A native frame or maximized goes
@@ -263,6 +264,13 @@ export component AppWindow inherits Window {
     changed lyric-paused-at => { Lyrics.realign(); }
 
     property <bool> watched-now-playing-open: Nav.now-playing-open;
+    private property <bool> fullscreen-player: WindowChrome.player-fullscreen && root.detail-mounted;
+    changed fullscreen-player => { WindowChrome.apply-player-fullscreen(root.fullscreen-player); }
+    private property <bool> leave-player: !Nav.now-playing-open || Queue.open
+        || CloudEntityDetail.open || mini-switch.render-active;
+    changed leave-player => {
+        if (root.leave-player) { WindowChrome.player-fullscreen = false; }
+    }
     changed watched-now-playing-open => {
         // Transfer keyboard control while the current section stays mounted underneath.
         CompositeScroll.reset();
@@ -282,7 +290,7 @@ export component AppWindow inherits Window {
     }
 
     property <bool> watched-viz-active: root.detail-mounted && Visualizer.window-shown
-        && Visualizer.enabled && !Theme.lightweight;
+        && Visualizer.enabled && !root.fullscreen-player && !Theme.lightweight;
     changed watched-viz-active => {
         Visualizer.set-active(self.watched-viz-active);
     }
@@ -547,6 +555,7 @@ export component AppWindow inherits Window {
             height: 100%;
 
             VerticalLayout {
+                visible: !root.fullscreen-player;
             // `if` rather than `visible: false` so the bar's slot leaves the layout
             // entirely in native mode — a hidden child still claims its stretch.
             // Over the sidebar and the panel, which a caption's tooltip hangs down onto.
@@ -670,7 +679,7 @@ export component AppWindow inherits Window {
                             title: root.view-title(Nav.selected-index);
                         }
                     }
-                    if root.detail-mounted: NowPlayingView {
+                    if root.detail-mounted && !root.fullscreen-player: NowPlayingView {
                         x: 0; y: 0;
                         width: parent.width;
                         height: parent.height;
@@ -723,6 +732,12 @@ export component AppWindow inherits Window {
             player-bar := NowPlayingBar {
                 art-fade: root.flying ? clamp((root.detail-phase - 0.78) / 0.22, 0, 1) : 1;
             }
+            }
+
+            if root.fullscreen-player: ImmersivePlayer {
+                x: 0; y: 0;
+                width: 100%; height: 100%;
+                preview: player-bar.cover-image;
             }
 
             // Top-layer tooltip for the collapsed rail. Declared after the layout because paint

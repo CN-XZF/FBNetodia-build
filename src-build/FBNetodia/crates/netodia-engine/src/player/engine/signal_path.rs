@@ -4,8 +4,8 @@
 //! tick, and the panel only ever renders what it answered.
 //!
 //! **Shared output never reads Bit-perfect.** The system mixer sits between the stream and the
-//! card and may convert or mix, and nothing here can see past it. Only an exclusive claim, in a
-//! format that holds the source, grades the output clean.
+//! card and may convert or mix, and nothing here can see past it. Exclusive and ASIO outputs can
+//! only be graded up to the driver boundary, and must preserve source precision.
 //!
 //! **A fallback is the headline whatever the stages say**, since the user asked for exclusive and
 //! didn't get it, and that is the one thing they need to hear first.
@@ -13,8 +13,8 @@
 //! **A lossy source is the headline after it.** No setting puts a lossy file right, so whatever
 //! the later stages do, the answer that matters is that the device gets a reconstruction.
 
-use netodia_playback::player::playback::output::Negotiated;
 use netodia_playback::player::playback::output::voice::PlayingSource;
+use netodia_playback::player::playback::output::{Negotiated, OutputFormat};
 
 use super::state::MAX_VOLUME;
 
@@ -139,7 +139,11 @@ fn grade(inputs: &SignalInputs) -> Stages {
         rate: converted_if(source.rate != device.rate),
         // A source no wider than the device lands on its first channels untouched, the rest
         // silent or a mono duplicate. Wider is a drop, or a mean onto a mono device.
-        channels: converted_if(source.channels > device.channels),
+        channels: converted_if(
+            source.channels > device.channels
+                || (matches!(inputs.negotiated.format, OutputFormat::Asio(_))
+                    && source.channels != device.channels),
+        ),
         output: converted_if(!inputs.negotiated.format.carries(format)),
     }
 }

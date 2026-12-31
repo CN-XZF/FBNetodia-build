@@ -109,6 +109,10 @@ export component ShortcutScope inherits FocusScope {
                 Onboarding.dismiss();
                 return accept;
             }
+            if (WindowChrome.player-fullscreen) {
+                WindowChrome.player-fullscreen = false;
+                return accept;
+            }
             if (root.queue-sheet-up) {
                 Queue.dismiss();
                 return accept;
@@ -251,7 +255,11 @@ export component ShortcutScope inherits FocusScope {
             return accept;
         }
         if (ev.text == Key.F11) {
-            WindowChrome.toggle-maximize();
+            if (Nav.now-playing-open && !Queue.open && !CloudEntityDetail.open) {
+                WindowChrome.player-fullscreen = !WindowChrome.player-fullscreen;
+            } else {
+                WindowChrome.toggle-maximize();
+            }
             return accept;
         }
 

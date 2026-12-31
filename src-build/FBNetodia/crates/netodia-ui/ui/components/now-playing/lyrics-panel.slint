@@ -16,8 +16,12 @@ import { MaterialIcon } from "../material-icon.slint";
 // on the scroll target is exactly. So the follow is driven imperatively from the timer below and
 // the easing is arithmetic rather than an `animate` block.
 export component LyricsPanel inherits Rectangle {
-    // Only the empty state draws at two sizes; the sheet's own scale is the `Lyrics` global's,
-    // which both halves lay out against and neither host may restate.
+    // Keep Rust's wrap width and hit testing in the unscaled lyric coordinate system.
+    in property <bool> immersive: false;
+    property <float> type-scale: root.immersive
+        ? clamp(min(root.width / 305px, root.height / 420px), 1.05, 3.0) : 1.0;
+    property <float> row-scale: root.immersive ? max(1, root.type-scale * 0.75) : 1.0;
+    property <length> anchor: sv.visible-height * (root.immersive ? 0.41 : 0.5);
     in property <bool> compact: false;
 
     // **The three tiers every part of a sheet paints from**, as inputs defaulting to the backdrop
@@ -36,7 +40,7 @@ export component LyricsPanel inherits Rectangle {
     // At 16ms, 0.13 keeps the previous 0.25-at-33ms glide speed with twice as many steps.
     property <float> follow-step: Theme.static-backdrop ? 0.65 : clamp(0.13 * (Theme.frame-step / 16ms), 0.04, 0.25);
     property <int> revision: -1;
-    property <length> edge-space: Lyrics.synced ? sv.visible-height / 2 : 0px;
+    property <length> edge-space: Lyrics.synced ? root.anchor : 0px;
 
     // How long the panel leaves the reader alone after they scroll it themselves, in 33ms ticks.
     // Measured from the *last* scroll rather than the first, since paging back through a verse is
@@ -47,7 +51,7 @@ export component LyricsPanel inherits Rectangle {
     // Where the viewport actually is, eased toward `target-y`. Written, never bound.
     property <length> scroll-y;
     property <length> target-y: max(0px,
-        root.edge-space + Lyrics.active-offset + Lyrics.active-height / 2 - sv.visible-height / 2);
+        root.edge-space + (Lyrics.active-offset * root.row-scale) + (Lyrics.active-height * root.row-scale) / 2 - root.anchor);
 
     property <bool> has-rows: Lyrics.rows.length > 0 && Lyrics.state == LyricsState.ready;
 
@@ -68,32 +72,35 @@ export component LyricsPanel inherits Rectangle {
         VerticalLayout {
             padding-right: Theme.scrollbar-slot;
             padding-top: root.edge-space;
-            padding-bottom: root.edge-space;
+            padding-bottom: Lyrics.synced ? sv.visible-height - root.anchor : 0px;
             // The air *between* lines, so each row's own box only has to hold the text it draws.
             // Rust adds the same term per row to the offset table it follows the song with.
-            spacing: Lyrics.row-gap;
+            spacing: (Lyrics.row-gap * root.row-scale);
             alignment: start;
 
             for row[i] in Lyrics.rows: line-box := Rectangle {
                 // Rust chose all three heights and keeps the offset table that matches them.
                 // Reading the drawn height back instead is the thing a `for` loop cannot do.
-                property <length> sung-h: row.line_count * Lyrics.line-height;
+                property <length> sung-h: row.line_count * (Lyrics.line-height * root.row-scale);
                 property <length> roman-h: row.romanization_line_count
-                    * Lyrics.romanization-line-height;
+                    * (Lyrics.romanization-line-height * root.row-scale);
                 property <length> gloss-h: row.translation_line_count
-                    * Lyrics.translation-line-height;
+                    * (Lyrics.translation-line-height * root.row-scale);
                 // Each part carries the gap above it or contributes nothing at all, which is what
                 // lets a row of one, two or three come out right with no branch per shape.
                 property <length> roman-block: self.roman-h > 0px
-                    ? Lyrics.romanization-gap + self.roman-h
+                    ? (Lyrics.romanization-gap * root.row-scale) + self.roman-h
                     : 0px;
                 property <length> gloss-block: self.gloss-h > 0px
-                    ? Lyrics.translation-gap + self.gloss-h
+                    ? (Lyrics.translation-gap * root.row-scale) + self.gloss-h
                     : 0px;
-                height: 2 * Lyrics.row-pad-y + self.sung-h + self.roman-block + self.gloss-block;
+                height: 2 * (Lyrics.row-pad-y * root.row-scale) + self.sung-h + self.roman-block + self.gloss-block;
 
                 // Plain text stays sharp and has no active row.
                 property <bool> is-sung: i == Lyrics.active-index;
+                property <length> center-y: self.y + self.height / 2 + sv.viewport-y;
+                opacity: !root.immersive ? 1 : clamp(min(self.center-y,
+                    sv.visible-height - self.center-y) / max(1px, sv.visible-height * 0.13), 0.08, 1);
 
                 // The Up Next list's own hover brush, and flat like its rows: an eased fade reads
                 // as lag when the pointer crosses rows. `has-hover` is what clears it — the index
@@ -105,28 +112,28 @@ export component LyricsPanel inherits Rectangle {
 
                 // Three horizontal samples soften nearby inactive text without a
                 // full-panel offscreen pass. The hover and plain-text cases stay sharp.
-                property <bool> soften: !root.compact && Lyrics.active-index >= 0
+                property <bool> soften: !root.immersive && !root.compact && Lyrics.active-index >= 0
                     && !self.is-sung && abs(i - Lyrics.active-index) <= 6
                     && !(touch.has-hover && i == Lyrics.hover-index)
                     && Theme.lyric-blur > 0px;
-                property <bool> has-word: self.is-sung && Lyrics.word-active != "";
+                property <bool> has-word: !root.immersive && self.is-sung && Lyrics.word-active != "";
 
                 if !line-box.has-word: Text {
                     x: Lyrics.row-pad-x;
-                    y: Lyrics.row-pad-y;
+                    y: (Lyrics.row-pad-y * root.row-scale);
                     width: parent.width - 2 * Lyrics.row-pad-x;
                     height: parent.sung-h;
                     text: row.text;
                     wrap: word-wrap;
                     overflow: elide;
                     vertical-alignment: center;
-                    font-size: Lyrics.font-size;
-                    font-weight: parent.is-sung ? 700 : 400;
+                    font-size: (Lyrics.font-size * root.type-scale);
+                    font-weight: root.immersive || parent.is-sung ? 700 : 400;
                     color: parent.is-sung || !Lyrics.synced ? root.ink
                         : root.ink-muted.transparentize(parent.soften ? 0.42 : 0.12);
                 }
                 if line-box.soften: Rectangle {
-                    x: 0; y: Lyrics.row-pad-y;
+                    x: 0; y: (Lyrics.row-pad-y * root.row-scale);
                     width: parent.width;
                     height: parent.sung-h;
                     for sign in [-1, 1]: Text {
@@ -138,18 +145,18 @@ export component LyricsPanel inherits Rectangle {
                         wrap: word-wrap;
                         overflow: elide;
                         vertical-alignment: center;
-                        font-size: Lyrics.font-size;
+                        font-size: (Lyrics.font-size * root.type-scale);
                         color: root.ink-muted.transparentize(0.80);
                     }
                 }
 
                 if line-box.has-word: StyledText {
                     x: Lyrics.row-pad-x;
-                    y: Lyrics.row-pad-y;
+                    y: (Lyrics.row-pad-y * root.row-scale);
                     width: parent.width - 2 * Lyrics.row-pad-x;
                     height: parent.sung-h;
                     vertical-alignment: center;
-                    default-font-size: Lyrics.font-size;
+                    default-font-size: (Lyrics.font-size * root.type-scale);
                     default-color: root.ink;
                     text: @markdown("\{Lyrics.word-before}<u>**\{Lyrics.word-active}**</u>\{Lyrics.word-after}");
                 }
@@ -158,14 +165,14 @@ export component LyricsPanel inherits Rectangle {
                 // come from the counts Rust uses for the offset table.
                 if row.romanization_line_count > 0: Text {
                     x: Lyrics.row-pad-x;
-                    y: Lyrics.row-pad-y + parent.sung-h + Lyrics.romanization-gap;
+                    y: (Lyrics.row-pad-y * root.row-scale) + parent.sung-h + (Lyrics.romanization-gap * root.row-scale);
                     width: parent.width - 2 * Lyrics.row-pad-x;
                     height: parent.roman-h;
                     text: row.romanization;
                     wrap: word-wrap;
                     overflow: elide;
                     vertical-alignment: center;
-                    font-size: Lyrics.romanization-font-size;
+                    font-size: (Lyrics.romanization-font-size * root.type-scale);
                     // Sung along to rather than read, so it keeps the sung line's own colour and
                     // sits one step back from it while the line is not being sung.
                     color: parent.is-sung
@@ -176,14 +183,14 @@ export component LyricsPanel inherits Rectangle {
                 // The gloss is bottom-anchored when present.
                 if row.translation_line_count > 0: Text {
                     x: Lyrics.row-pad-x;
-                    y: parent.height - Lyrics.row-pad-y - parent.gloss-h;
+                    y: parent.height - (Lyrics.row-pad-y * root.row-scale) - parent.gloss-h;
                     width: parent.width - 2 * Lyrics.row-pad-x;
                     height: parent.gloss-h;
                     text: row.translation;
                     wrap: word-wrap;
                     overflow: elide;
                     vertical-alignment: center;
-                    font-size: Lyrics.translation-font-size;
+                    font-size: (Lyrics.translation-font-size * root.type-scale);
                     // A gloss, so it follows the sung line without ever competing with it: no
                     // weight of its own, and a step further back while the line is not sung.
                     color: parent.is-sung
@@ -195,9 +202,9 @@ export component LyricsPanel inherits Rectangle {
                 // three parts above collapse on their own and this is the whole row.
                 if row.is_interlude: HorizontalLayout {
                     x: Lyrics.row-pad-x;
-                    y: Lyrics.row-pad-y;
+                    y: (Lyrics.row-pad-y * root.row-scale);
                     width: 3 * root.note-size + 2 * root.note-gap;
-                    height: Lyrics.line-height;
+                    height: (Lyrics.line-height * root.row-scale);
                     spacing: root.note-gap;
 
                     for k in [0, 1, 2]: Rectangle {
@@ -253,13 +260,13 @@ export component LyricsPanel inherits Rectangle {
         // the same arm Slint's own menu uses to follow a pointer across its entries.
         pointer-event(event) => {
             if (event.kind == PointerEventKind.move) {
-                Lyrics.hover-at(self.mouse-y - sv.viewport-y - root.edge-space);
+                Lyrics.hover-at((self.mouse-y - sv.viewport-y - root.edge-space) / root.row-scale);
             }
         }
         clicked => {
             if (Lyrics.synced) {
                 // Into the scrolled content's own coordinates; `viewport-y` runs negative.
-                Lyrics.seek-at(self.mouse-y - sv.viewport-y - root.edge-space);
+                Lyrics.seek-at((self.mouse-y - sv.viewport-y - root.edge-space) / root.row-scale);
                 // And the seek moves the other end of it.
                 root.settled = false;
             }
@@ -302,7 +309,7 @@ export component LyricsPanel inherits Rectangle {
         running: Visualizer.window-shown;
         triggered => {
             Lyrics.report-width(
-                sv.visible-width - Theme.scrollbar-slot - 2 * Lyrics.row-pad-x);
+                (sv.visible-width - Theme.scrollbar-slot - 2 * Lyrics.row-pad-x) / root.type-scale);
             if (root.revision != Lyrics.scroll-revision) {
                 root.revision = Lyrics.scroll-revision;
                 root.suspend-ticks = 0;

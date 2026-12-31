@@ -277,3 +277,37 @@ fn a_lossy_source_reads_lossy_over_every_stage_but_a_fallback() {
         assert_eq!(evaluate(inputs).verdict, expected, "{what}");
     }
 }
+
+#[test]
+fn asio_requires_native_pcm_precision_rate_and_unprocessed_samples() {
+    use netodia_playback::player::playback::output::AsioFormat;
+
+    let mut input = clean_inputs();
+    input.source.format.bits = 24;
+    input.source.shape = shape(2, 192_000);
+    input.negotiated.shape = input.source.shape;
+    input.negotiated.format = OutputFormat::Asio(AsioFormat::Pcm { bits: 24, container: 32 });
+    assert_eq!(evaluate(input.clone()).verdict, Verdict::BitPerfect);
+    input.transport.volume = 99;
+    assert_eq!(evaluate(input.clone()).verdict, Verdict::Enhanced);
+    input.transport.volume = 100;
+    input.source.dsp_engaged = true;
+    assert_eq!(evaluate(input.clone()).verdict, Verdict::Enhanced);
+    input.source.dsp_engaged = false;
+    input.negotiated.shape = shape(2, 48_000);
+    assert_eq!(evaluate(input.clone()).verdict, Verdict::Converted);
+    input.negotiated.shape = input.source.shape;
+    input.source.shape = shape(1, 192_000);
+    assert_eq!(evaluate(input.clone()).verdict, Verdict::Converted);
+    input.source.shape = input.negotiated.shape;
+    for format in [AsioFormat::Mixed, AsioFormat::Pcm { bits: 16, container: 16 }] {
+        input.negotiated.format = OutputFormat::Asio(format);
+        assert_eq!(evaluate(input.clone()).verdict, Verdict::Converted);
+    }
+    input.negotiated.format = OutputFormat::Asio(AsioFormat::Float32);
+    assert_eq!(evaluate(input.clone()).verdict, Verdict::BitPerfect);
+    input.source.format.bits = 32;
+    assert_ne!(evaluate(input.clone()).verdict, Verdict::BitPerfect);
+    input.source.format = LOSSY;
+    assert_ne!(evaluate(input).verdict, Verdict::BitPerfect);
+}

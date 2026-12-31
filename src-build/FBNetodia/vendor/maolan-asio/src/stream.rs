@@ -352,6 +352,11 @@ impl Stream<'_> {
         Ok(())
     }
 
+    /// Read the device clock on the owning thread after starting.
+    pub fn driver_sample_rate(&self) -> Result<f64, AsioError> {
+        self.driver.sample_rate()
+    }
+
     /// Sample rate as last reported by the driver (may have changed
     /// mid-stream; see [`Stream::take_events`]).
     pub fn current_sample_rate(&self) -> f64 {
@@ -396,11 +401,8 @@ impl Driver {
         if !config.sample_rate.is_finite() || config.sample_rate <= 0.0 {
             return Err(AsioError::InvalidParameter.into());
         }
-        if !self.can_sample_rate(config.sample_rate) {
+        if self.follow_sample_rate(config.sample_rate)? != config.sample_rate {
             return Err(AsioError::InvalidMode.into());
-        }
-        if self.sample_rate()? != config.sample_rate {
-            self.set_sample_rate(config.sample_rate)?;
         }
 
         // Inventory channels and validate convertible formats up front.

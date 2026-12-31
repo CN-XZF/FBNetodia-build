@@ -374,6 +374,18 @@ impl Driver {
         Ok(rate)
     }
 
+    /// Try the track clock before allocating buffers, without losing a usable
+    /// fixed-clock device. A driver can accept a request and keep its old rate.
+    pub fn follow_sample_rate(&mut self, requested: f64) -> Result<f64, AsioError> {
+        let current = self.sample_rate()?;
+        if current == requested || !self.can_sample_rate(requested) {
+            return Ok(current);
+        }
+        // On refusal or rounding, prefer the clock the driver actually reports.
+        let _ = self.set_sample_rate(requested);
+        self.sample_rate()
+    }
+
     /// Request a new sample rate.
     pub fn set_sample_rate(&mut self, rate: f64) -> Result<(), AsioError> {
         // SAFETY: `this` is a live interface pointer.
@@ -452,6 +464,17 @@ fn bool_asio(b: bool) -> AsioBool {
 mod tests {
     use super::*;
     use crate::fake::FakeDriver;
+
+    #[test]
+    fn follow_sample_rate_reads_back_the_clock_and_keeps_a_fixed_rate() {
+        let (mut fake, mut driver) = open_fake();
+        fake.supported_rates.push(192_000.0);
+        for hz in [44_100.0, 48_000.0, 96_000.0, 192_000.0, 192_000.0] {
+            assert_eq!(driver.follow_sample_rate(hz).unwrap(), hz);
+        }
+        assert_eq!(driver.follow_sample_rate(88_200.0).unwrap(), 192_000.0);
+        assert_eq!(driver.follow_sample_rate(44_100.0).unwrap(), 44_100.0);
+    }
 
     fn open_fake() -> (Box<FakeDriver>, Driver) {
         let mut fake = FakeDriver::new();

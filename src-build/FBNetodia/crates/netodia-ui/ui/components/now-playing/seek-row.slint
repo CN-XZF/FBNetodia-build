@@ -23,8 +23,9 @@ export component SeekRow inherits HorizontalLayout {
     in property <brush> seam-mask-color: Theme.mantle;
 
     // Wide enough for an hour-long position, so the track does not shift as the readout grows.
-    private property <length> label-width: 40px;
-    private property <length> label-font-size: 11px;
+    in property <bool> remaining: false;
+    private property <length> label-width: root.remaining ? (Player.duration-ms >= 3600000 ? 74px : 52px) : 40px;
+    private property <length> label-font-size: root.remaining ? 14px : 11px;
 
     // The seek-pending hold: a committed seek shows where it is going rather than the stale
     // position the engine reports until it lands.
@@ -71,7 +72,10 @@ export component SeekRow inherits HorizontalLayout {
     }
 
     Text {
-        text: Theme.format-duration(Player.duration-ms);
+        text: root.remaining && Player.duration-ms > 0
+            ? "−" + Theme.format-duration(max(0, Player.duration-ms - (slider.dragging
+                ? round(slider.drag-value * Player.duration-ms) : root.settled-ms)))
+            : Theme.format-duration(Player.duration-ms);
         color: root.label-color;
         font-size: root.label-font-size;
         min-width: root.label-width;

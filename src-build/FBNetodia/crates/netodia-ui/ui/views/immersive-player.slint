@@ -1,0 +1,180 @@
+import { Theme } from "../theme.slint";
+import { Player } from "../globals/player.slint";
+import { WindowChrome } from "../globals/shell.slint";
+import { Lyrics } from "../globals/lyrics.slint";
+import { Nav, NavEnterFrom } from "../globals/nav.slint";
+import { IconButton } from "../components/icon-button.slint";
+import { NowPlayingCover } from "../components/now-playing/now-playing-cover.slint";
+import { NpBackdropStack } from "../components/now-playing/np-backdrop-stack.slint";
+import { LyricsPanel } from "../components/now-playing/lyrics-panel.slint";
+import { UpNextList } from "../components/now-playing/up-next-list.slint";
+import { SeekRow } from "../components/now-playing/seek-row.slint";
+import { VolumePopup } from "../components/now-playing/volume-popup.slint";
+import { OverflowMenu } from "../components/now-playing/overflow-menu.slint";
+
+export component FullscreenButton inherits Rectangle {
+    in property <brush> ink: white;
+    width: 36px; height: 36px;
+    border-radius: 18px;
+    background: area.has-hover ? #ffffff22 : transparent;
+    accessible-role: button;
+    accessible-label: "F11";
+    accessible-action-default => { root.toggle(); }
+    function toggle() { WindowChrome.player-fullscreen = !WindowChrome.player-fullscreen; }
+    Path {
+        x: 9px; y: 9px; width: 18px; height: 18px;
+        viewbox-width: 24; viewbox-height: 24;
+        stroke: root.ink; stroke-width: 1.8px;
+        commands: WindowChrome.player-fullscreen
+            ? "M22 2 L14 10 M14 3 V10 H21 M2 22 L10 14 M3 14 H10 V21"
+            : "M13 11 L21 3 M13 3 H21 V11 M11 13 L3 21 M3 13 V21 H11";
+    }
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggle(); }
+    }
+}
+
+component SkipButton inherits Rectangle {
+    in property <bool> forward;
+    property <bool> available: root.forward ? Player.vm.has_next : Player.vm.has_previous;
+    width: 40px; height: 40px;
+    border-radius: 20px;
+    opacity: root.available ? 1 : 0.36;
+    background: area.has-hover && root.available ? #ffffff20 : transparent;
+    accessible-role: button;
+    accessible-label: root.forward ? @tr("Next") : @tr("Previous");
+    accessible-action-default => { root.skip(); }
+    function skip() {
+        if (!root.available) { return; }
+        if (root.forward) { Player.next(); } else { Player.previous(); }
+    }
+    Path {
+        x: 8px; y: 12px; width: 24px; height: 16px;
+        viewbox-width: 24; viewbox-height: 16;
+        fill: white;
+        commands: root.forward
+            ? "M0 1 Q0 0 1 1 L12 7 V1 Q12 0 13 1 L24 8 L13 15 Q12 16 12 15 V9 L1 15 Q0 16 0 15 Z"
+            : "M24 1 Q24 0 23 1 L12 7 V1 Q12 0 11 1 L0 8 L11 15 Q12 16 12 15 V9 L23 15 Q24 16 24 15 Z";
+    }
+    area := TouchArea {
+        enabled: root.available;
+        mouse-cursor: pointer;
+        clicked => { root.skip(); }
+    }
+}
+
+export component ImmersivePlayer inherits Rectangle {
+    in property <image> preview;
+    clip: true;
+    background: #122d42;
+    property <bool> portrait: root.height > root.width || (root.width < 760px && root.height >= 620px);
+    property <length> axis: root.width * (root.portrait ? 0.5 : 0.28);
+    property <length> column: root.width * (root.portrait ? 0.94 : 0.48);
+    property <length> art-center: root.height * (root.portrait ? 0.19 : 0.426);
+    property <length> edge: max(0px, min(root.width * (root.portrait ? 0.4 : 0.33),
+        root.height * (root.portrait ? 0.26 : 0.5), 2 * (root.art-center - 28px),
+        2 * (root.height - root.art-center - 174px)));
+    property <length> art: root.edge * (Player.vm-is-playing || Theme.lightweight ? 1 : 0.94);
+    animate art { duration: Theme.lightweight ? 0ms : 340ms; easing: ease-in-out; }
+    property <length> title-y: root.art-center + root.edge / 2
+        + (root.portrait ? 12px : clamp((root.height - 600px) * 0.09, 12px, 52px));
+    property <length> title-size: clamp(root.height / 48, 16px, 28px);
+    property <length> controls-y: min(root.height - 48px, root.title-y + root.title-size * 3
+        + (root.portrait ? 44px : clamp(root.height * 0.072, 44px, 106px)));
+    property <length> deck: min(root.width * (root.portrait ? 0.96 : 0.52), clamp(root.width * 0.22, 310px, 540px));
+
+    TouchArea { width: 100%; height: 100%; }
+    NpBackdropStack { width: 100%; height: 100%; flow-enabled: true; }
+    Rectangle {
+        width: 100%; height: 100%;
+        background: @linear-gradient(155deg, #001b3545, #07142982);
+    }
+    if !Theme.lightweight: Rectangle {
+        x: root.axis - root.art / 2; y: root.art-center - root.art / 2;
+        width: root.art; height: root.art;
+        border-radius: Theme.radius-lg;
+        drop-shadow-color: #00101c55;
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 16px;
+    }
+    NowPlayingCover {
+        x: root.axis - root.art / 2; y: root.art-center - root.art / 2;
+        tile-size: root.art;
+        preview: root.preview;
+    }
+    Text {
+        x: root.axis - root.column / 2; y: root.title-y;
+        width: root.column; height: root.title-size * 1.35;
+        text: Player.source-title;
+        color: white; font-size: root.title-size; font-weight: 600;
+        horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+    }
+    Text {
+        x: root.axis - root.column / 2; y: root.title-y + root.title-size * 1.52;
+        width: root.column; height: root.title-size * 1.35;
+        text: Player.source-subtitle + (Player.source-tertiary == "" ? "" : " — " + Player.source-tertiary);
+        color: #ffffffb5; font-size: root.title-size * 0.96;
+        horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+    }
+    SeekRow {
+        x: root.axis - root.deck / 2; y: root.controls-y - 38px;
+        width: root.deck; height: 24px;
+        remaining: true;
+        label-color: #ffffffb8; fill-color: #ffffffeb; track-color: #ffffff44;
+        seam-mask-color: transparent;
+    }
+    Rectangle {
+        x: root.axis - root.deck / 2; y: root.controls-y;
+        width: root.deck; height: 40px;
+        VolumePopup { x: 0; y: 2px; trigger-fg: white; trigger-hover-bg: #ffffff22; }
+        if root.deck >= 284px: OverflowMenu { x: 38px; y: 2px; bar-w: root.width; immersive: true; }
+        SkipButton { x: parent.width / 2 - 64px; y: 0; }
+        IconButton {
+            x: parent.width / 2 - 20px; y: 0;
+            diameter: 40px; icon-size: 29px; filled: true;
+            idle-fg: white; hover-bg: #ffffff20; press-shrink: true;
+            icon: Player.vm-is-playing ? "pause" : "play_arrow";
+            button-enabled: Player.vm.has_track;
+            clicked => { Player.play-pause(); }
+        }
+        SkipButton { x: parent.width / 2 + 24px; y: 0; forward: true; }
+        IconButton {
+            x: parent.width - 38px; y: 1px;
+            diameter: 38px; icon-size: 21px;
+            icon: "lyrics"; active: Lyrics.enabled;
+            idle-fg: white; active-fg: white; active-bg: #ffffff35; hover-bg: #ffffff25;
+            tooltip-text: @tr("Show lyrics");
+            clicked => {
+                Lyrics.enabled = !Lyrics.enabled;
+                Lyrics.set-enabled(Lyrics.enabled);
+            }
+        }
+    }
+
+    Rectangle {
+        x: root.width * (root.portrait ? 0.06 : 0.525);
+        y: root.portrait ? root.controls-y + 48px : 52px;
+        width: root.width * (root.portrait ? 0.88 : 0.41);
+        height: max(0px, root.height - self.y - 12px);
+        clip: true;
+        if Lyrics.enabled: LyricsPanel {
+            width: 100%; height: 100%; immersive: true;
+            ink: white; ink-muted: #ffffff80; row-hover: #ffffff12;
+        }
+        if !Lyrics.enabled: UpNextList {
+            width: 100%; height: 100%;
+            ink: white; ink-muted: #ffffffb0; row-hover: #ffffff12;
+        }
+    }
+    FullscreenButton { x: parent.width - 100px; y: 12px; }
+    IconButton {
+        x: parent.width - 50px; y: 12px;
+        icon: "close"; idle-fg: white; hover-bg: #ffffff22;
+        clicked => {
+            WindowChrome.player-fullscreen = false;
+            Nav.pending-enter-from = NavEnterFrom.above;
+            Nav.now-playing-open = false;
+        }
+    }
+}

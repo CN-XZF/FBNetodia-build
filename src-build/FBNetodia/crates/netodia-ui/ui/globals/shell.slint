@@ -21,6 +21,8 @@ export enum DragRegion { none, titlebar, miniplayer }
 // `restart-tray` and `restart-backdrop` mirror it, so the gate each reads once at startup
 // re-evaluates: `install_ui`'s tray install and `boot::ui_setup::chrome::apply_backdrop_style`.
 export global WindowChrome {
+    in-out property <bool> player-fullscreen: false;
+    callback apply-player-fullscreen(bool);
     // Rust passes these resolved strings to the native tray, including after a locale switch.
     out property <string> tray-play-label: @tr("Play");
     out property <string> tray-pause-label: @tr("Pause");

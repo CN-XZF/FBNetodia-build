@@ -18,6 +18,12 @@ use netodia_ui::AppWindow;
 
 pub(super) fn wire(app: &AppWindow, state: &AppState) {
     let chrome = app.global::<netodia_ui::WindowChrome>();
+    let fullscreen_window = app.as_weak();
+    chrome.on_apply_player_fullscreen(move |on| {
+        if let Some(ui) = fullscreen_window.upgrade() {
+            ui.window().set_fullscreen(on);
+        }
+    });
 
     {
         let weak = app.as_weak();

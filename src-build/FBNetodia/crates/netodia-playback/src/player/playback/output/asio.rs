@@ -1,5 +1,5 @@
 //! Windows ASIO playback. A single STA owns the driver until all callbacks have stopped.
-//! The driver keeps its current clock and preferred block size. The mixer adapts to both.
+//! Request the source clock before reading buffer sizes. Only the driver readback sizes the mixer.
 
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::thread::{self, JoinHandle};
@@ -10,7 +10,7 @@ use netodia_audio::player::source::audio::{ChannelCount, SampleRate, Shape};
 
 use netodia_core::error::{AppError, describe};
 
-use super::{Feed, Negotiated, OutputDevice, OutputFormat};
+use super::{AsioFormat, Feed, Negotiated, OutputDevice, OutputFormat};
 
 pub(super) fn devices() -> Vec<OutputDevice> {
     maolan_asio::drivers()
@@ -39,7 +39,7 @@ impl Drop for Session {
     }
 }
 
-pub(super) fn open(driver: &str, feed: &Feed) -> Result<Session, AppError> {
+pub(super) fn open(driver: &str, rate: SampleRate, feed: &Feed) -> Result<Session, AppError> {
     let (stop, done) = mpsc::sync_channel(1);
     let (ready, answer) = mpsc::sync_channel(1);
     let driver = driver.to_owned();
@@ -47,7 +47,7 @@ pub(super) fn open(driver: &str, feed: &Feed) -> Result<Session, AppError> {
     let worker = thread::Builder::new()
         .name("asio-out".into())
         .spawn(move || {
-            if let Err(error) = run(&driver, &feed, &ready, &done) {
+            if let Err(error) = run(&driver, rate, &feed, &ready, &done) {
                 let _ = ready.send(Err(AppError::io("Failed to start ASIO playback", error)));
             }
         })
@@ -68,6 +68,7 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 
 fn run(
     name: &str,
+    rate: SampleRate,
     feed: &Feed,
     ready: &SyncSender<Result<Negotiated, AppError>>,
     stop: &Receiver<()>,
@@ -78,8 +79,17 @@ fn run(
         .ok_or("ASIO driver missing")?;
     let com = maolan_asio::com::initialize().map_err(windows::core::Error::from_hresult)?;
     let mut driver = Driver::open(&info, &com)?;
-    let (shape, config) = configuration(&driver)?;
-    let format = sample_label(driver.channel_info(0, false)?.sample_type);
+    let actual = driver.follow_sample_rate(f64::from(rate.get()))?;
+    let (shape, config) = configuration(&driver, actual)?;
+    if shape.rate != rate {
+        log::info!("ASIO {name}: requested {rate} Hz, resampling to {} Hz", shape.rate);
+    }
+    let mut format = sample_format(driver.channel_info(0, false)?.sample_type);
+    if config.num_outputs == 2
+        && sample_format(driver.channel_info(1, false)?.sample_type) != format
+    {
+        format = AsioFormat::Mixed;
+    }
     let mut samples = vec![0.0; config.buffer_size * config.num_outputs];
     let callback = feed.clone();
     let mut stream = driver.stream(&config, move |mut ctx| {
@@ -107,6 +117,10 @@ fn run(
             return Err("ASIO driver did not start delivering buffers".into());
         }
         thread::sleep(Duration::from_millis(5));
+    }
+    // Some drivers finalize the clock only when streaming starts.
+    if (stream.driver_sample_rate()? - config.sample_rate).abs() > f64::EPSILON {
+        return Err("ASIO clock changed during startup".into());
     }
     let negotiated = Negotiated {
         device_name: Some(name.to_owned()),
@@ -142,10 +156,9 @@ fn run(
     Ok(())
 }
 
-fn configuration(driver: &Driver) -> Result<(Shape, StreamConfig), Error> {
+fn configuration(driver: &Driver, hz: f64) -> Result<(Shape, StreamConfig), Error> {
     let outputs = driver.channels()?.1.min(2);
     let channels = ChannelCount::new(u16::try_from(outputs)?).ok_or("No ASIO outputs")?;
-    let hz = driver.sample_rate()?;
     if !(8000.0..=1_536_000.0).contains(&hz) || hz.fract().abs() > f64::EPSILON {
         return Err("Invalid ASIO sample rate".into());
     }
@@ -172,18 +185,19 @@ fn configuration(driver: &Driver) -> Result<(Shape, StreamConfig), Error> {
     ))
 }
 
-fn sample_label(format: SampleType) -> &'static str {
-    match format {
-        SampleType::Int16Lsb => "i16",
-        SampleType::Int24Lsb => "i24",
-        SampleType::Int32Lsb => "i32",
-        SampleType::Int32Lsb16 => "i16/32",
-        SampleType::Int32Lsb18 => "i18/32",
-        SampleType::Int32Lsb20 => "i20/32",
-        SampleType::Int32Lsb24 => "i24/32",
-        SampleType::Float32Lsb => "f32",
-        _ => "PCM",
-    }
+fn sample_format(format: SampleType) -> AsioFormat {
+    let (bits, container) = match format {
+        SampleType::Int16Lsb => (16, 16),
+        SampleType::Int24Lsb => (24, 24),
+        SampleType::Int32Lsb => (32, 32),
+        SampleType::Int32Lsb16 => (16, 32),
+        SampleType::Int32Lsb18 => (18, 32),
+        SampleType::Int32Lsb20 => (20, 32),
+        SampleType::Int32Lsb24 => (24, 32),
+        SampleType::Float32Lsb => return AsioFormat::Float32,
+        _ => return AsioFormat::Mixed,
+    };
+    AsioFormat::Pcm { bits, container }
 }
 
 fn copy_channel(block: &[f32], channels: usize, ch: usize, dst: &mut [f32]) {

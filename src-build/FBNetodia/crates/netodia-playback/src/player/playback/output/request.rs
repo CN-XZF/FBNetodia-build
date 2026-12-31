@@ -29,6 +29,7 @@ pub enum OutputRequest {
     #[cfg(target_os = "windows")]
     Asio {
         driver: Option<String>,
+        rate: SampleRate,
     },
 }
 

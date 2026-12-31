@@ -3206,8 +3206,8 @@ msgid "Could not open or read QQ Music. Check WebView2 and retry."
 msgstr "Не вдалося відкрити або прочитати QQ Music. Перевірте WebView2 і повторіть спробу."
 
 #: ui/views/settings/output-section.slint
-msgid "Select an ASIO driver. Its sample rate and buffer size apply. If unavailable, playback uses the system default."
-msgstr "Частоту та розмір буфера задає драйвер ASIO. Якщо він недоступний, використовується типовий вихід системи."
+msgid "ASIO follows each track’s sample rate. Unsupported rates are resampled to the driver clock. If the driver is unavailable, the system default is used."
+msgstr "ASIO follows each track’s sample rate. Unsupported rates are resampled to the driver clock. If the driver is unavailable, the system default is used."
 
 #: ui/views/settings/output-section.slint
 msgid "No ASIO drivers found"
@@ -3216,3 +3216,11 @@ msgstr "Драйверів ASIO не знайдено"
 #: ui/views/settings/output-section.slint
 msgid "Select ASIO driver"
 msgstr "Вибрати драйвер ASIO"
+
+#: ui/views/settings/output-section.slint
+msgid "Lower your amplifier volume first. Keep this ASIO driver, unmute, set software volume to 100%, restore normal speed and turn off EQ, ReplayGain and crossfade?"
+msgstr "Lower your amplifier volume first. Keep this ASIO driver, unmute, set software volume to 100%, restore normal speed and turn off EQ, ReplayGain and crossfade?"
+
+#: ui/globals/signal-path.slint
+msgid "Bit-perfect to the ASIO driver. Processing inside the driver or DAC cannot be verified."
+msgstr "Bit-perfect to the ASIO driver. Processing inside the driver or DAC cannot be verified."

@@ -1061,7 +1061,9 @@ impl CloudPlayback {
         use netodia_net::netease::Error;
         let cancellation = self.cloud.account_tasks_token();
         let start = request.start_position.unwrap_or_default();
-        let highest_source = self.highest_source();
+        // An ASIO stream is reopened at the next track's rate. Do not prefer a lower
+        // quality candidate just because it matches the previous track's clock.
+        let highest_source = self.highest_source() || self.engine.asio_selected();
         if let Some(mut cached) = cached {
             if let Ok(source) = self.open_ticket(&mut cached, start, &cancellation).await
                 && self
@@ -1175,10 +1177,7 @@ impl CloudPlayback {
                     || format.fits_sample()
                         && engine.negotiated().is_some_and(|running| {
                             running.shape == shape
-                                && matches!(
-                                    running.format,
-                                    OutputFormat::Shared(_) | OutputFormat::Asio(_)
-                                )
+                                && matches!(running.format, OutputFormat::Shared(_))
                         })
             })
             .await

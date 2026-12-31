@@ -27,6 +27,7 @@ import { AudioQualityPresets, FlyoutMetrics, SleepPresets, SpeedPresets } from "
 // inline — which is why the trigger itself is always mounted.
 export component OverflowMenu inherits Rectangle {
     in property <length> bar-w;
+    in property <bool> immersive: false;
 
     width: btn.width;
     height: btn.height;
@@ -99,6 +100,8 @@ export component OverflowMenu inherits Rectangle {
 
     btn := IconButton {
         icon: "more_vert";
+        idle-fg: root.immersive ? white : Theme.text;
+        hover-bg: root.immersive ? #ffffff22 : Theme.surface0;
         press-shrink: true;
         diameter: clamp(root.bar-w * 0.05, 28px, 36px);
         icon-size: clamp(root.bar-w * 0.03, 18px, 20px);

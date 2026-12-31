@@ -330,7 +330,9 @@ impl PlaybackEngine {
                 rate_fallback: choice.rate_fallback,
             }),
             #[cfg(target_os = "windows")]
-            OutputMode::Asio => OutputRequest::Asio { driver: choice.device.clone() },
+            OutputMode::Asio => {
+                OutputRequest::Asio { driver: choice.device.clone(), rate: shape.rate }
+            }
             #[cfg(not(target_os = "windows"))]
             OutputMode::Asio => OutputRequest::default(),
             OutputMode::Shared => {
@@ -338,6 +340,11 @@ impl PlaybackEngine {
                 choice.shared_request(rate)
             }
         }
+    }
+
+    /// Whether candidate selection should disregard the previous track's ASIO clock.
+    pub fn asio_selected(&self) -> bool {
+        cfg!(target_os = "windows") && self.output.choice.lock().mode == OutputMode::Asio
     }
 
     /// Check what the selected output can play without rate, channel or sample-format conversion.
@@ -497,7 +504,7 @@ impl PlaybackEngine {
         let open = output.negotiated();
         let previous_rate = open.as_ref().map(|negotiated| negotiated.shape.rate);
         #[cfg(target_os = "windows")]
-        let retry_asio = matches!(&wanted, OutputRequest::Asio { driver: Some(_) })
+        let retry_asio = matches!(&wanted, OutputRequest::Asio { driver: Some(_), .. })
             && open.as_ref().is_some_and(|n| matches!(n.format, output::OutputFormat::Shared(_)));
         #[cfg(not(target_os = "windows"))]
         let retry_asio = false;

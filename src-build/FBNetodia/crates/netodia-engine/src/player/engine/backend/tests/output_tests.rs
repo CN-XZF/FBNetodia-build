@@ -98,3 +98,36 @@ async fn a_shared_stream_on_linux_asks_for_the_files_rate_only_while_following_i
     }
     Ok(())
 }
+
+#[cfg(target_os = "windows")]
+#[tokio::test]
+async fn asio_tracks_the_source_rate_even_when_shared_follow_is_off()
+-> Result<(), netodia_core::error::AppError> {
+    use std::num::NonZero;
+
+    use netodia_audio::player::source::audio::{Shape, SourceFormat};
+    use netodia_playback::player::playback::decks::DECK_COUNT;
+    use netodia_playback::player::playback::output::mixer;
+
+    use super::PlaybackEngine;
+
+    let hi_res = Shape {
+        channels: NonZero::new(2).unwrap_or(NonZero::<u16>::MIN),
+        rate: NonZero::new(96_000).unwrap_or(NonZero::<u32>::MIN),
+    };
+    let (mixer, _pull) = mixer::pair(DECK_COUNT, hi_res);
+    let engine = PlaybackEngine::new(&mixer, tokio::runtime::Handle::current())?;
+    engine.set_output_choice(OutputChoice {
+        mode: super::OutputMode::Asio,
+        device: Some("Test ASIO".into()),
+        ..OutputChoice::default()
+    });
+    for hz in [44_100, 96_000, 192_000, 48_000] {
+        let rate = NonZero::new(hz).unwrap_or(NonZero::<u32>::MIN);
+        assert_eq!(
+            engine.wanted_request(Shape { rate, ..hi_res }, SourceFormat::F32),
+            OutputRequest::Asio { driver: Some("Test ASIO".into()), rate }
+        );
+    }
+    Ok(())
+}

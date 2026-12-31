@@ -60,7 +60,7 @@ use netodia_audio::player::source::audio::{SampleRate, Shape};
 use netodia_core::error::{self, AppError};
 use netodia_core::utils::toast::{self, ToastKind};
 
-pub use self::negotiated::{DeviceLevel, Negotiated, OutputFormat};
+pub use self::negotiated::{AsioFormat, DeviceLevel, Negotiated, OutputFormat};
 pub use self::request::{
     Drive, ExclusiveRequest, ExclusiveTuning, OutputDevice, OutputMode, OutputRequest, RateFallback,
 };
@@ -401,9 +401,9 @@ impl AudioOutput {
                 (Stream::Shared(stream), named)
             }
             #[cfg(target_os = "windows")]
-            OutputRequest::Asio { driver } => {
+            OutputRequest::Asio { driver, rate } => {
                 self.reported = None;
-                (self.open_asio(driver.as_deref())?, Named::Present)
+                (self.open_asio(driver.as_deref(), *rate)?, Named::Present)
             }
             OutputRequest::Exclusive(exclusive) => match self.claim(exclusive, held) {
                 Ok(stream) => {
@@ -429,9 +429,9 @@ impl AudioOutput {
     }
 
     #[cfg(target_os = "windows")]
-    fn open_asio(&self, driver: Option<&str>) -> Result<Stream, AppError> {
+    fn open_asio(&self, driver: Option<&str>, rate: SampleRate) -> Result<Stream, AppError> {
         if let Some(name) = driver {
-            match asio::open(name, &self.feed) {
+            match asio::open(name, rate, &self.feed) {
                 Ok(session) => return Ok(Stream::Asio(session)),
                 Err(reason) => {
                     log::warn!(

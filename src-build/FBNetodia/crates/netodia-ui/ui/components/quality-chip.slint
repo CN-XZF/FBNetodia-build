@@ -38,7 +38,7 @@ export component QualityChip inherits Rectangle {
             Text {
                 text: (Player.vm.cloud_stream_label != "" ? Player.vm.cloud_stream_label + " · " : "")
                     + (SignalPathUi.asio ? "ASIO · " : Settings.asio-chosen ? "WASAPI · " : "")
-                    + (Settings.exclusive-chosen ? SignalPathUi.verdict-label + " · " : "")
+                    + (Settings.exclusive-chosen || Settings.asio-chosen ? SignalPathUi.verdict-label + " · " : "")
                     + SignalPathUi.device-rate
                     + (Player.vm.cloud_stream_label != "" && SignalPathUi.rate-grade == 2 ? " · 重采样" : "");
                 color: Theme.text;

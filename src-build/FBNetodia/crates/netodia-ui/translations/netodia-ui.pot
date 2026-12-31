@@ -3187,7 +3187,7 @@ msgid "Could not open or read QQ Music. Check WebView2 and retry."
 msgstr ""
 
 #: ui/views/settings/output-section.slint
-msgid "Select an ASIO driver. Its sample rate and buffer size apply. If unavailable, playback uses the system default."
+msgid "ASIO follows each track’s sample rate. Unsupported rates are resampled to the driver clock. If the driver is unavailable, the system default is used."
 msgstr ""
 
 #: ui/views/settings/output-section.slint
@@ -3196,4 +3196,12 @@ msgstr ""
 
 #: ui/views/settings/output-section.slint
 msgid "Select ASIO driver"
+msgstr ""
+
+#: ui/views/settings/output-section.slint
+msgid "Lower your amplifier volume first. Keep this ASIO driver, unmute, set software volume to 100%, restore normal speed and turn off EQ, ReplayGain and crossfade?"
+msgstr ""
+
+#: ui/globals/signal-path.slint
+msgid "Bit-perfect to the ASIO driver. Processing inside the driver or DAC cannot be verified."
 msgstr ""

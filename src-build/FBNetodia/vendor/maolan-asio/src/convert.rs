@@ -170,6 +170,23 @@ mod tests {
     }
 
     #[test]
+    fn preserves_pcm24_at_the_driver_boundary() {
+        for sample in [-8_388_608_i32, -8_388_607, -1, 0, 1, 8_388_606, 8_388_607] {
+            let pcm = [sample as f32 / 8_388_608.0];
+            for ty in [SampleType::Int24Lsb, SampleType::Int32Lsb24, SampleType::Int32Lsb] {
+                let mut raw = [0u8; 4];
+                // SAFETY: a single sample occupies at most four bytes.
+                unsafe { from_f32(ty, &pcm, raw.as_mut_ptr()) };
+                match ty {
+                    SampleType::Int24Lsb => assert_eq!(raw[..3], sample.to_le_bytes()[..3]),
+                    SampleType::Int32Lsb24 => assert_eq!(i32::from_le_bytes(raw), sample),
+                    _ => assert_eq!(i32::from_le_bytes(raw), sample << 8),
+                }
+            }
+        }
+    }
+
+    #[test]
     fn known_int24_encoding() {
         let mut raw = [0u8; 3];
         // SAFETY: 3 bytes, exactly one Int24 sample.

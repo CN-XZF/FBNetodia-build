@@ -135,7 +135,7 @@ export global Settings {
     out property <bool> exclusive-chosen: root.exclusive-supported && root.output-mode-idx == 1;
     // The engine's own answer: exclusive output always follows the file's rate, and the toggle
     // counts only where it can do anything.
-    out property <bool> rate-follows: root.exclusive-chosen
+    out property <bool> rate-follows: root.exclusive-chosen || root.asio-chosen
         || (root.follow-rate-supported && root.output-follow-rate);
     callback output-mode-changed(int);
     // The confirmed Make Bit-Perfect from shared output: a pick of exclusive and the reset, in that

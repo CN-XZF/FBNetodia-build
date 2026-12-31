@@ -58,7 +58,11 @@ export global SignalPathUi {
     in property <int> volume;
     in property <string> speed;
 
+    out property <bool> asio-ready: Settings.asio-chosen && root.playing && root.asio
+        && root.source-grade == 0 && root.output-grade == 0
+        && root.rate-grade == 0 && root.channels-grade == 0;
     out property <string> verdict-text: !root.playing ? @tr("Nothing is playing")
+        : root.verdict == 0 && root.asio ? @tr("Bit-perfect to the ASIO driver. Processing inside the driver or DAC cannot be verified.")
         : root.verdict == 0 ? @tr("Bit-perfect: the device receives the decoder's samples untouched")
         : root.verdict == 1 ? @tr("Enhanced: only effects you chose change the sound")
         : root.verdict == 3 ? @tr("Fallback: exclusive output was refused, so the system mixer is in the way")

@@ -8,6 +8,41 @@ use super::claim::Fallback;
 use super::encode::DeviceFormat;
 use super::rates::RateSet;
 
+/// The ASIO buffer layout, including valid bits in a wider PCM container.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AsioFormat {
+    Pcm { bits: u8, container: u8 },
+    Float32,
+    Mixed,
+}
+
+impl AsioFormat {
+    fn carries(self, source: SourceFormat) -> bool {
+        // Signed PCM up to 24 bits round-trips exactly through normalized f32.
+        // Do not certify arbitrary float sources (clipping, denormals or NaNs).
+        let capacity = match self {
+            Self::Pcm { bits, .. } => bits,
+            Self::Float32 => 24,
+            Self::Mixed => return false,
+        };
+        !source.lossy
+            && !source.float
+            && source.fits_sample()
+            && (1..=capacity).contains(&source.bits)
+    }
+}
+
+impl fmt::Display for AsioFormat {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Pcm { bits, container } if bits != container => write!(f, "i{bits}/{container}"),
+            Self::Pcm { bits, .. } => write!(f, "i{bits}"),
+            Self::Float32 => f.write_str("f32"),
+            Self::Mixed => f.write_str("mixed"),
+        }
+    }
+}
+
 /// The sample format a stream was opened with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutputFormat {
@@ -15,15 +50,16 @@ pub enum OutputFormat {
     /// the card receives.
     Shared(cpal::SampleFormat),
     Exclusive(DeviceFormat),
-    /// The driver format. The conversion through f32 makes no bit-perfect promise.
-    Asio(&'static str),
+    /// Precision is assessed at the driver boundary.
+    Asio(AsioFormat),
 }
 
 impl OutputFormat {
     /// Whether a source in `source` reaches the card unchanged through this format.
     pub fn carries(self, source: SourceFormat) -> bool {
         match self {
-            Self::Shared(_) | Self::Asio(_) => false,
+            Self::Shared(_) => false,
+            Self::Asio(format) => format.carries(source),
             Self::Exclusive(format) => format.carries(source),
         }
     }

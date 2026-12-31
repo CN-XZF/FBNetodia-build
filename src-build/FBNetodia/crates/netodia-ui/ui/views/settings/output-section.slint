@@ -73,7 +73,7 @@ export component OutputSection inherits Rectangle {
 
     property <string> mode-label: @tr("Output Mode");
     property <string> mode-desc: Settings.asio-chosen
-        ? @tr("Select an ASIO driver. Its sample rate and buffer size apply. If unavailable, playback uses the system default.")
+        ? @tr("ASIO follows each track’s sample rate. Unsupported rates are resampled to the driver clock. If the driver is unavailable, the system default is used.")
         : @tr("Exclusive gives Feng Bro Music the audio device alone: other apps can't play through it while Feng Bro Music plays, and the system mixer can't change the sound");
 
     property <string> device-label: Settings.asio-chosen ? "ASIO" : Settings.shared-device-supported ? @tr("Output Device")
@@ -141,7 +141,10 @@ export component OutputSection inherits Rectangle {
     // the setting that would stop it, a volume on the device's own control only while muted (the
     // reset never raises the device, only unmutes it), and shared output only where exclusive is
     // there to switch to.
-    property <bool> can-reset: SignalPathUi.playing && (SignalPathUi.dsp-grade > 0
+    property <bool> can-reset: SignalPathUi.playing
+        && (!Settings.asio-chosen || SignalPathUi.asio-ready)
+        && (SignalPathUi.dsp-grade > 0
+        || (Settings.asio-chosen && Settings.crossfade-enabled)
         || SignalPathUi.speed-grade > 0
         || (SignalPathUi.volume-grade > 0
             && (SignalPathUi.muted || !SignalPathUi.volume-on-device))
@@ -151,7 +154,7 @@ export component OutputSection inherits Rectangle {
 
     // The reset leaves shared output by taking the device, which also takes the system volume out
     // of the path, so the switch is asked for rather than made.
-    property <bool> switches-to-exclusive: Settings.exclusive-supported && !Settings.exclusive-chosen;
+    property <bool> switches-to-exclusive: Settings.exclusive-supported && !Settings.exclusive-chosen && !Settings.asio-chosen;
 
     // Indexed by `SignalPathUi.fallback-reason`; the order is Rust's, see that property.
     property <string> fallback-text: SignalPathUi.fallback-reason == 0 ? @tr("the device is in use by another app")
@@ -340,6 +343,16 @@ export component OutputSection inherits Rectangle {
                 icon: "";
                 primary: false;
                 clicked => {
+                    if Settings.asio-chosen {
+                        Dialog.kind = DialogKind.bit-perfect-asio;
+                        Dialog.title = @tr("Make Bit-Perfect");
+                        Dialog.message = @tr("Lower your amplifier volume first. Keep this ASIO driver, unmute, set software volume to 100%, restore normal speed and turn off EQ, ReplayGain and crossfade?");
+                        Dialog.confirm-label = @tr("Make Bit-Perfect");
+                        Dialog.cancel-label = @tr("Cancel");
+                        Dialog.destructive = false;
+                        Dialog.open = true;
+                        return;
+                    }
                     if !root.switches-to-exclusive {
                         SignalPathUi.make-bit-perfect();
                         return;
@@ -393,13 +406,16 @@ export component OutputSection inherits Rectangle {
             StageRow {
                 grade: SignalPathUi.rate-grade;
                 label: @tr("Sample Rate");
-                value: SignalPathUi.rate-grade == 0 ? SignalPathUi.source-rate
+                value: SignalPathUi.asio && SignalPathUi.rate-grade == 0
+                    ? SignalPathUi.source-rate + " → " + SignalPathUi.device-rate
+                    : SignalPathUi.rate-grade == 0 ? SignalPathUi.source-rate
                     : @tr("{} resampled to {}", SignalPathUi.source-rate, SignalPathUi.device-rate);
             }
             StageRow {
                 grade: SignalPathUi.channels-grade;
                 label: @tr("Channels");
-                value: SignalPathUi.channels-grade == 0 ? @tr("Unchanged") : @tr("Mixed down for the device");
+                value: SignalPathUi.channels-grade == 0 ? @tr("Unchanged")
+                    : SignalPathUi.asio ? @tr("Converted") : @tr("Mixed down for the device");
             }
             StageRow {
                 grade: SignalPathUi.output-grade;
