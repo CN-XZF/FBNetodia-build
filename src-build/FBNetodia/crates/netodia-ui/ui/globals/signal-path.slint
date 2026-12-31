@@ -63,7 +63,7 @@ export global SignalPathUi {
         && root.source-grade == 0 && root.output-grade == 0
         && root.rate-grade == 0 && root.channels-grade == 0;
     out property <string> verdict-text: !root.playing ? @tr("Nothing is playing")
-        : root.verdict == 0 && root.native-usb ? @tr("Unchanged PCM submitted to USB. Processing inside the DAC cannot be verified.")
+        : root.verdict == 0 && root.native-usb ? @tr("Bit-perfect PCM at USB submission. Processing inside the DAC cannot be verified.")
         : root.verdict == 0 && root.asio ? @tr("Bit-perfect to the ASIO driver. Processing inside the driver or DAC cannot be verified.")
         : root.verdict == 0 ? @tr("Bit-perfect: the device receives the decoder's samples untouched")
         : root.verdict == 1 ? @tr("Enhanced: only effects you chose change the sound")

@@ -3235,5 +3235,5 @@ msgid "UsbDk x64 runtime not detected in Program Files. Native USB requires a se
 msgstr ""
 
 #: ui/globals/signal-path.slint
-msgid "Unchanged PCM submitted to USB. Processing inside the DAC cannot be verified."
+msgid "Bit-perfect PCM at USB submission. Processing inside the DAC cannot be verified."
 msgstr ""

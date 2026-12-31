@@ -3243,5 +3243,5 @@ msgid "UsbDk x64 runtime not detected in Program Files. Native USB requires a se
 msgstr "UsbDk x64 runtime not detected in Program Files. Native USB requires a separate driver. No driver was installed and current output is unchanged. Restart after installation."
 
 #: ui/globals/signal-path.slint
-msgid "Unchanged PCM submitted to USB. Processing inside the DAC cannot be verified."
-msgstr "Unchanged PCM submitted to USB. Processing inside the DAC cannot be verified."
+msgid "Bit-perfect PCM at USB submission. Processing inside the DAC cannot be verified."
+msgstr "Bit-perfect PCM at USB submission. Processing inside the DAC cannot be verified."
